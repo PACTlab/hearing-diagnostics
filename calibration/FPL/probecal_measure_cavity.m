@@ -106,7 +106,7 @@ end
 
 for d = 1:n_drv
     drv = drivers(d);
-    fprintf('Cavity %d (%.2f cm), driver %d\n', cav_idx, res.nominal_length_mm, drv);
+    fprintf('Cavity %d (%.2f mm), driver %d\n', cav_idx, res.nominal_length_mm, drv);
 
     ch    = {zeros(N, 1), zeros(N, 1)};
     ch{drv} = stim;

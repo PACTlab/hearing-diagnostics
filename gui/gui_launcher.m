@@ -115,7 +115,7 @@ div2.Layout.Row    = 1;
 div2.Layout.Column = 7;
 
 % Calibration buttons
-earCalBtn = makeMeasureBtn(btnGrid, 'Ear Cal',    8,  true,  @(~,~) launchMeasure('Ear Cal',    @ear_cal_gui));
+earCalBtn = makeMeasureBtn(btnGrid, 'Ear Cal',    8,  true,  @(~,~) launchMeasure('Ear Cal',    @earcal_gui));
 txdBtn    = makeMeasureBtn(btnGrid, 'Transducer', 9,  true,  @(~,~) launchMeasure('Transducer', @transducer_check_gui));
 fplBtn    = makeMeasureBtn(btnGrid, 'FPL',        10, true, @(~,~) launchMeasure('FPL Cal', @probecal_gui));
  

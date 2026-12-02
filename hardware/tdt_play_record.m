@@ -83,9 +83,6 @@ end
 % circuit buffer still holds the PREVIOUS rep's data — and playback of
 % n_samps would play those stale samples.
 %
-% Harmless today only because abr_run passes equal-length channels with
-% delayComp = 0. It becomes a real artifact at the end of every epoch the
-% moment delay compensation is switched on, which is the plan.
 
 n_stim  = max(numel(stim_ch1), numel(stim_ch2));
 n_samps = n_stim + delay;
