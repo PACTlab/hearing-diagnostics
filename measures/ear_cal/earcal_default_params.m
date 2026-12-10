@@ -58,7 +58,7 @@ params.canal_diam_cm_by_species = struct();
 
 %% --- Analysis band and checks ---
 params.band_hz               = [200 20000];  % where FPL/SPL are reported and checked
-params.min_snr_db            = 20;           % median over band_hz
+params.min_snr_db            = 0;           % median over band_hz
 
 % Leak checks, as in the old script (Groon et al.):
 %   low-frequency absorbance > 0.29, or

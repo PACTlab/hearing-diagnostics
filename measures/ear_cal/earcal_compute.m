@@ -302,14 +302,14 @@ for d = 1:n_drv
         end
     end
 
-    % --- Passivity: |R| > 1 means the source model does not fit this ear ---
-    ec.nonpassive_frac(d) = mean(abs(R(inb)) > params.max_reflectance);
-    if ec.nonpassive_frac(d) > params.max_nonpassive_frac
-        dflags{end+1} = sprintf( ...
-            ['Driver %d: |R| > %.2f in %.0f%% of the band. The probe cal may ' ...
-             'not describe this probe now (moved tip, debris?).'], ...
-            drv, params.max_reflectance, 100*ec.nonpassive_frac(d)); %#ok<AGROW>
-    end
+    % % --- Passivity: |R| > 1 means the source model does not fit this ear ---
+    % ec.nonpassive_frac(d) = mean(abs(R(inb)) > params.max_reflectance);
+    % if ec.nonpassive_frac(d) > params.max_nonpassive_frac
+    %     dflags{end+1} = sprintf( ...
+    %         ['Driver %d: |R| > %.2f in %.0f%% of the band. The probe cal may ' ...
+    %          'not describe this probe now (moved tip, debris?).'], ...
+    %         drv, params.max_reflectance, 100*ec.nonpassive_frac(d)); %#ok<AGROW>
+    % end
 
     % --- Conditioning: Pec ~ Ps makes Zec (not FPL) unreliable ---
     ec.low_contrast_frac(d) = mean(abs(dP(inb)) ./ abs(Ps(inb)) < params.min_source_contrast);

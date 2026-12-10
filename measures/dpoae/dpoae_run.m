@@ -6,7 +6,8 @@ function metadata = dpoae_run(params, save_dir, metadata, tdt, ear_cal, callback
 %   save_dir  - full path to session folder
 %   metadata  - session metadata struct
 %   tdt       - TDT hardware struct from tdt_init, or [] for stub mode
-%   cal       - transducer calibration struct, or []
+%   ear_cal   - struct with .f1 and .f2 from dpoae_earcal_context, or []
+%               (then it is looked up here from the session)
 %   callbacks - struct of function handles for real-time GUI updates:
 %                 .update_status(msg)
 %                 .update_waveform(t, avg)
@@ -47,9 +48,57 @@ switch lower(params.stim_type)
         stim_ch1 = stim_out.ch1; 
         stim_ch2 = stim_out.ch2; 
 
-        % apply calibration and set attn
-        [stim_ch1, att_ch1] = ear_cal_apply(stim_ch1, ear_cal.ch1, params.level_f1_dB);
-        [stim_ch2, att_ch2] = ear_cal_apply(stim_ch2, ear_cal.ch2, params.level_f2_dB);
+        % Level: constant FPL (or SPL) at every instant of each sweep.
+        % f1 plays on driver 1 and f2 on driver 2, both in the same ear, so
+        % each primary uses its own driver's calibration.
+        cal_f1 = [];  cal_f2 = [];
+        att_ch1 = 0;  att_ch2 = 0;
+
+        if ismember(lower(params.cal_type), {'fpl', 'spl'})
+            if isstruct(ear_cal) && isfield(ear_cal, 'f1') && isfield(ear_cal, 'f2') ...
+                    && ~isempty(ear_cal.f1) && ~isempty(ear_cal.f2)
+                ctx_f1 = ear_cal.f1;
+                ctx_f2 = ear_cal.f2;
+            else
+                [ctx_f1, ctx_f2, ec_info] = dpoae_earcal_context( ...
+                    save_dir, config_load(), tdt, params);
+                if isempty(ctx_f1)
+                    error('dpoae_run:noEarCal', 'No usable ear calibration: %s', ec_info.message);
+                end
+            end
+
+            sweep_cal = 'filter';
+            if isfield(params, 'sweep_cal') && ~isempty(params.sweep_cal)
+                sweep_cal = lower(params.sweep_cal);
+            end
+
+            p1 = params;  p1.levels_dbspl = params.level_f1_dB;
+            p2 = params;  p2.levels_dbspl = params.level_f2_dB;
+
+            [stim_ch1, cal_f1] = cal_apply_stimulus(stim_ch1, p1, ...
+                struct('ear_cal', ctx_f1, 'inst_freq_hz', stim_info.f1_inst_hz, ...
+                    'sweep_cal', sweep_cal));
+            [stim_ch2, cal_f2] = cal_apply_stimulus(stim_ch2, p2, ...
+                struct('ear_cal', ctx_f2, 'inst_freq_hz', stim_info.f2_inst_hz, ...
+                    'sweep_cal', sweep_cal));
+
+            att_ch1 = cal_f1.atten_db;
+            att_ch2 = cal_f2.atten_db;
+
+            for wi = 1:numel(cal_f1.warnings)
+                fprintf(2, '  cal f1: %s\n', cal_f1.warnings{wi});
+            end
+            for wi = 1:numel(cal_f2.warnings)
+                fprintf(2, '  cal f2: %s\n', cal_f2.warnings{wi});
+            end
+            notify(sprintf(['Calibration (%s): f1 %g -> %g %s (atten %g dB), ' ...
+                'f2 %g -> %g %s (atten %g dB).'], ...
+                sweep_cal, params.level_f1_dB, cal_f1.levels_achieved, cal_f1.level_units, att_ch1, ...
+                params.level_f2_dB, cal_f2.levels_achieved, cal_f2.level_units, att_ch2));
+        else
+            error('dpoae_run:calType', ...
+                'DPOAE needs cal_type FPL or SPL (got %s).', params.cal_type);
+        end
 
         epoch_samples = numel(stim_ch1);
         t_epoch       = stim_info.t; 
@@ -104,6 +153,8 @@ switch lower(params.stim_type)
         save_data.n_trials      = params.trials;
         save_data.stim_info     = stim_info;
 
+        save_data.cal_f1 = cal_f1;
+        save_data.cal_f2 = cal_f2;
         [~, metadata] = session_save_run(save_dir, metadata, params, save_data, result);
         fprintf('Swept DPOAE complete. %d trials saved.\n', params.trials);
 

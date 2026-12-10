@@ -18,6 +18,9 @@ switch lower(params.stim_type)
         [base_stim1, base_stim2, t, phi1_inst, phi2_inst] = make_swept_dp(params, fs);
         stim_info.phi1_inst = phi1_inst;
         stim_info.phi2_inst = phi2_inst;
+        % Instantaneous frequency of every sample, for cal_apply_stimulus
+        stim_info.f1_inst_hz = instFreq(phi1_inst, fs);
+        stim_info.f2_inst_hz = instFreq(phi2_inst, fs);
         stim_info.t         = t;
         stim_info.buffdur   = params.buffdur_ms / 1000;
 
@@ -26,6 +29,15 @@ switch lower(params.stim_type)
             'Unknown stim_type: %s. Use swept or discrete.', ...
             params.stim_type);
 end
+
+%% --- Normalize to the calibration reference peak ---
+% cal_apply_stimulus expects a peak of ref_peak and applies the level
+% itself; scaleSound's own 0.95 would put every level slightly off.
+cfg_cal  = config_load();
+ref_peak = cfg_cal.calibration.ref_peak;
+base_stim1 = base_stim1 * (ref_peak / max(abs(base_stim1(:))));
+base_stim2 = base_stim2 * (ref_peak / max(abs(base_stim2(:))));
+stim_info.ref_peak = ref_peak;
 
 % add a standard delay so stim doesn't start at sample 1
 n_stim = numel(base_stim1); 
@@ -149,4 +161,11 @@ function y = rampsound(x,fs,risetime)
         y = x.*wbig';
     end
 
+end
+
+function f = instFreq(phi_cycles, fs)
+% Instantaneous frequency in Hz of a phase given in cycles, one value per
+% sample, as a column. The last value is repeated to keep the length.
+d = diff(phi_cycles(:));
+f = [d; d(end)] * fs;
 end

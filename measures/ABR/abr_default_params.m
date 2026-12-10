@@ -20,8 +20,9 @@ params.stim_type          = 'toneburst';   % 'toneburst', 'click', 'chirp'
 % Calibration Type (stimulus)
 % 'atten'   levels_dbspl below is POSITIVE ATTENUATION in dB, 0 = loudest.
 %           Needs no cal file. Essentially allpass.
-% 'SPL'     dB SPL — not wired up yet
-% 'FPL'     not implemented, needs two-load Thevenin.
+% 'SPL'     dB peak-equivalent SPL at the probe mic, from the session's
+%           click ear cal. Needs an ear cal in the session.
+% 'FPL'     dB peak-equivalent forward pressure level, from the same cal.
 % 'allstop' digital zeros AND max attenuation, for control runs.
 params.cal_type = 'atten';
 
@@ -29,7 +30,11 @@ params.cal_type = 'atten';
 % "allpass" switch. false until an in-ear cal exists, otherwise every run
 % emits cal_apply:noInearCal.
 params.apply_ear_cal = false;
-params.ear_cal_file = ''; 
+params.ear_cal_file = '';   % '' = newest usable cal in the session; or pin a file
+
+% Probe driver the stimulus plays through, for picking the ear cal.
+% [] = from params.ear: left -> driver 1 (RZ6 output A), right -> driver 2.
+params.cal_driver = []; 
 
 % Tone burst parameters (ignored if click or chirp)
 params.frequency_hz       = 1000; 

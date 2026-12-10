@@ -186,9 +186,9 @@ ctrlPanel = uipanel(mainGrid, ...
 ctrlPanel.Layout.Row    = 2;
 ctrlPanel.Layout.Column = 1;
 
-ctrlGrid = uigridlayout(ctrlPanel, [2 13]);
+ctrlGrid = uigridlayout(ctrlPanel, [2 14]);
 ctrlGrid.RowHeight       = {'1x', 24};
-ctrlGrid.ColumnWidth = {'1x','1x','1x','1x','2x',30,'1x','1x','1x','1x',80,80};
+ctrlGrid.ColumnWidth = {'1x','1x','1x','1x','2x',30,'1x','1x','1x','1x','1x',90,80,80};
 ctrlGrid.Padding         = [10 8 10 6];
 ctrlGrid.RowSpacing      = 4;
 ctrlGrid.ColumnSpacing   = 8;
@@ -203,7 +203,7 @@ switch lower(params.cal_type)
     case 'atten'
         levelsTxt = 'Atten (dB, 0 = loudest)';
     case {'spl', 'fpl'}
-        levelsTxt = sprintf('Levels (dB %s)', upper(params.cal_type));
+        levelsTxt = sprintf('Levels (dB pe%s)', upper(params.cal_type));
     otherwise
         levelsTxt = 'Levels';
 end
@@ -214,7 +214,9 @@ repsField    = gui_makeField(ctrlGrid, 'Reps (per pol)',       1, 7,  'edit', nu
 rateField    = gui_makeField(ctrlGrid, 'Rate (Hz)',            1, 8,  'edit', num2str(params.rate_hz));
 durField     = gui_makeField(ctrlGrid, 'Dur (cyc)',             1, 9,  'edit', num2str(params.duration_cyc));
 riseField    = gui_makeField(ctrlGrid, 'Rise (cyc)',            1, 10,  'edit', num2str(params.rise_fall_cyc));
-earCalDrop   = gui_makeField(ctrlGrid, 'Ear cal',              1, 11, 'drop', {'Session','None','File...'});
+calTypeDrop  = gui_makeField(ctrlGrid, 'Level units',          1, 11, 'drop', {'Atten','FPL','SPL','None','Allstop'});
+calTypeDrop.Value = calTypeItem(params.cal_type);
+earCalDrop   = gui_makeField(ctrlGrid, 'Ear cal',              1, 12, 'drop', {'Session','None','File...'});
 
 resetPanel = uipanel(ctrlGrid, 'BorderType', 'none', 'BackgroundColor', 'w');
 resetPanel.Layout.Row    = 1;
@@ -236,7 +238,8 @@ resetLevelsBtn.Layout.Column = 1;
 
 freqField.ValueChangedFcn    = @(~,~) clearPrevWaveforms();
 stimTypeDrop.ValueChangedFcn = @(~,~) clearPrevWaveforms();
-earDrop.ValueChangedFcn      = @(~,~) clearPrevWaveforms();
+earDrop.ValueChangedFcn      = @(~,~) onEarChanged();
+calTypeDrop.ValueChangedFcn  = @(~,~) onCalTypeChanged();
 
 runBtn = uibutton(ctrlGrid, ...
     'Text',            '▶  Run', ...
@@ -245,7 +248,7 @@ runBtn = uibutton(ctrlGrid, ...
     'FontWeight',      'bold', ...
     'ButtonPushedFcn', @(~,~) onRun());
 runBtn.Layout.Row    = 1;
-runBtn.Layout.Column = 12;
+runBtn.Layout.Column = 13;
 
 stopBtn = uibutton(ctrlGrid, ...
     'Text',            '■  Stop', ...
@@ -255,7 +258,7 @@ stopBtn = uibutton(ctrlGrid, ...
     'Enable',          'off', ...
     'ButtonPushedFcn', @(~,~) onStop());
 stopBtn.Layout.Row    = 1;
-stopBtn.Layout.Column = 13;
+stopBtn.Layout.Column = 14;
 
 % Status bar
 statusBar = uilabel(ctrlGrid, ...
@@ -272,7 +275,7 @@ paramsBar = uilabel(ctrlGrid, ...
     'FontColor', [0.4 0.4 0.4], ...
     'HorizontalAlignment', 'right');
 paramsBar.Layout.Row    = 2;
-paramsBar.Layout.Column = [9 12];
+paramsBar.Layout.Column = [9 13];
 %% ================================================================
 %  ROW 3 — Plots
 %% ================================================================
@@ -395,6 +398,8 @@ prevAx.Layout.Row    = 1;
 prevAx.Layout.Column = 1;
 xlabel(prevAx, 'Time (ms)');
 
+refreshEarCalBadge();
+
 %% ================================================================
 %  CALLBACKS
 %% ================================================================
@@ -427,6 +432,47 @@ xlabel(prevAx, 'Time (ms)');
             fprintf(2, 'Proceeding with warnings:\n%s\n', warn);
         end
 
+        % --- In-ear calibration for this run ---
+        % FPL and SPL need it, and the correction filter needs it for
+        % broadband stimuli. Look it up now, so a problem is a clear message
+        % before anything starts rather than an error part-way into a run.
+        cal_ctx      = struct('transducer_cal', transducer_cal);
+        ct           = lower(params.cal_type);
+        is_level_cal = ismember(ct, {'fpl', 'spl'});
+        needs_filter = params.apply_ear_cal && ~strcmp(params.stim_type, 'toneburst');
+
+        if is_level_cal || needs_filter
+            [ear_ctx, ecinfo] = earcal_context(save_dir, cfg, tdt, params);
+
+            if isempty(ear_ctx)
+                if is_level_cal
+                    uialert(fig, ecinfo.message, 'No usable ear calibration');
+                    return
+                end
+                choice = uiconfirm(fig, ...
+                    sprintf('%s\n\nRun without the in-ear filter?', ecinfo.message), ...
+                    'No ear calibration', ...
+                    'Options', {'Run uncorrected', 'Cancel'}, ...
+                    'DefaultOption', 2, 'CancelOption', 2, 'Icon', 'warning');
+                if strcmp(choice, 'Cancel')
+                    return
+                end
+                params.apply_ear_cal = false;
+            else
+                if ~isempty(ecinfo.warnings)
+                    choice = uiconfirm(fig, ...
+                        sprintf('%s\n\nRun anyway?', strjoin(ecinfo.warnings, '\n')), ...
+                        'Check the ear calibration', ...
+                        'Options', {'Run anyway', 'Cancel'}, ...
+                        'DefaultOption', 2, 'CancelOption', 2, 'Icon', 'warning');
+                    if strcmp(choice, 'Cancel')
+                        return
+                    end
+                end
+                cal_ctx.ear_cal = ear_ctx;
+            end
+        end
+
         state.running  = true;
         state.stop_req = false;
         setRunning(true);
@@ -440,7 +486,7 @@ xlabel(prevAx, 'Time (ms)');
         callbacks.update_title = @(msg) setWaveTitle(msg);
 
         try
-            metadata = abr_run(params, save_dir, metadata, tdt, transducer_cal, callbacks);
+            metadata = abr_run(params, save_dir, metadata, tdt, cal_ctx, callbacks);
         catch e
             if ~isempty(tdt)
                 tdt_close(tdt); 
@@ -465,7 +511,91 @@ xlabel(prevAx, 'Time (ms)');
     end
 
     function onEarCal()
-        uialert(fig, 'Ear cal not yet implemented.', 'Coming soon');
+        if state.running
+            uialert(fig, 'Stop the run first.', 'Run in progress');
+            return
+        end
+        % The RZ6 holds one circuit at a time, so release it for the ear
+        % cal window and take it back when that window closes.
+        if ~isempty(tdt)
+            tdt_close(tdt);
+            tdt = [];
+        end
+        runBtn.Enable    = 'off';
+        earCalBtn.Enable = 'off';
+        updateStatus('Ear cal window is open. Run is disabled until it closes.');
+        earcal_gui(save_dir, metadata, @() onEarCalClosed());
+    end
+
+    function onEarCalClosed()
+        if ~isvalid(fig)
+            return          % ABR window was closed while the ear cal was open
+        end
+        % The ear cal window saved runs with its own copy of the metadata,
+        % so reload the run counter or the next ABR save collides.
+        metadata = session_load(save_dir);
+        if ~params.stub_mode
+            try
+                tdt = tdt_init(cfg, 'ephys');
+            catch e
+                uialert(fig, ['Could not reconnect to the TDT: ' e.message], 'TDT');
+            end
+        end
+        runBtn.Enable    = 'on';
+        earCalBtn.Enable = 'on';
+        refreshEarCalBadge();
+        updateStatus('Ready.');
+    end
+
+    function onEarChanged()
+        clearPrevWaveforms();
+        refreshEarCalBadge();
+    end
+
+    function onCalTypeChanged()
+        ct = lower(calTypeDrop.Value);
+        switch ct
+            case 'atten'
+                levelsField.Value = default_levels_str;
+                new_txt = 'Atten (dB, 0 = loudest)';
+                updateStatus('Levels are now attenuation in dB, 0 = loudest.');
+            case {'fpl', 'spl'}
+                levelsField.Value = '80, 70, 60, 50, 40, 30, 20, 10, 0';
+                new_txt = sprintf('Levels (dB pe%s)', upper(ct));
+                updateStatus(sprintf( ...
+                    'Levels are now dB peak-equivalent %s. Loudest first.', upper(ct)));
+            otherwise
+                new_txt = 'Levels';
+        end
+        try
+            lbl = findobj(ctrlGrid, 'Type', 'uilabel', 'Text', levelsTxt);
+            if ~isempty(lbl)
+                lbl(1).Text = new_txt;
+                levelsTxt   = new_txt;
+            end
+        catch
+            % Relabelling is cosmetic.
+        end
+        refreshEarCalBadge();
+    end
+
+    function refreshEarCalBadge()
+        p = struct('ear', lower(earDrop.Value), 'ear_cal_file', '', 'cal_driver', []);
+        if isfield(params, 'cal_driver')
+            p.cal_driver = params.cal_driver;
+        end
+        [ctx, ecinfo] = earcal_context(save_dir, cfg, tdt, p);
+        if isempty(ctx)
+            earCalLbl.Text            = 'Ear cal: none';
+            earCalLbl.BackgroundColor = [0.93 0.93 0.93];
+            earCalLbl.FontColor       = [0.40 0.40 0.40];
+            earCalLbl.Tooltip         = ecinfo.message;
+        else
+            earCalLbl.Text            = sprintf('Ear cal: %s, driver %d', ctx.target, ctx.driver);
+            earCalLbl.BackgroundColor = [0.85 0.95 0.88];
+            earCalLbl.FontColor       = [0.10 0.40 0.20];
+            earCalLbl.Tooltip         = ecinfo.message;
+        end
     end
 
     function onSettings()
@@ -497,6 +627,7 @@ xlabel(prevAx, 'Time (ms)');
         p.frequency_hz = str2double(freqField.Value);
         p.ear          = lower(earDrop.Value);
         p.polarity     = lower(polarityDrop.Value);
+        p.cal_type     = lower(calTypeDrop.Value);
         
         % Get the levels correctly
         [p.levels_dbspl, levels_err] = ...
@@ -535,6 +666,11 @@ xlabel(prevAx, 'Time (ms)');
             otherwise
                 p.apply_ear_cal = true;
                 p.ear_cal_file  = '';
+        end
+
+        % Tone bursts are never filtered; their level comes from the ear cal.
+        if strcmp(p.stim_type, 'toneburst')
+            p.apply_ear_cal = false;
         end
     end
 
@@ -673,4 +809,15 @@ function sig = baselineCorrect(sig, t)
     if any(pre_stim_idx) && ~all(sig(pre_stim_idx) == 0)
         sig = sig - mean(sig(pre_stim_idx));
     end
+end
+
+function item = calTypeItem(cal_type)
+% Dropdown entry for a cal_type from the params.
+switch lower(cal_type)
+    case 'fpl';     item = 'FPL';
+    case 'spl';     item = 'SPL';
+    case 'none';    item = 'None';
+    case 'allstop'; item = 'Allstop';
+    otherwise;      item = 'Atten';
+end
 end

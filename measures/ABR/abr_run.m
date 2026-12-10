@@ -40,6 +40,32 @@ if ~isempty(cal_ctx) && ~isfield(cal_ctx, 'transducer_cal') && ...
     cal_ctx = struct('transducer_cal', cal_ctx);
 end
 
+%% --- In-ear calibration ---
+% FPL and SPL need it. The correction filter needs it for broadband
+% stimuli only; tone bursts are never filtered. The GUI normally looks
+% this up first, so the operator sees a clear message before anything
+% starts; this is the fallback for headless runs.
+
+if isempty(cal_ctx)
+    cal_ctx = struct();
+end
+
+is_level_cal   = ismember(lower(params.cal_type), {'fpl', 'spl'});
+needs_filter   = params.apply_ear_cal && ~strcmpi(params.stim_type, 'toneburst');
+has_ear_cal    = isfield(cal_ctx, 'ear_cal') && ~isempty(cal_ctx.ear_cal);
+
+if (is_level_cal || needs_filter) && ~has_ear_cal
+    [ear_cal_ctx, ec_info] = earcal_context(save_dir, config_load(), tdt, params);
+    if ~isempty(ear_cal_ctx)
+        cal_ctx.ear_cal = ear_cal_ctx;
+    elseif is_level_cal
+        error('abr_run:noEarCal', 'No usable ear calibration: %s', ec_info.message);
+    else
+        warning('abr_run:noEarCal', ...
+            'No usable ear calibration (%s). Running uncorrected.', ec_info.message);
+    end
+end
+
 %% --- Epoch dimensions ---
 
 epoch_samples = round(diff(params.rec_window_ms) / 1000 * params.fs);
@@ -79,6 +105,20 @@ notify(sprintf('Calibration: %s (%s). Attenuation %g to %g dB.', ...
 
 for wi = 1:numel(cal_out.warnings)
     fprintf(2, '  cal: %s\n', cal_out.warnings{wi});
+end
+
+if ~isempty(cal_out.ear_cal_file)
+    [~, ec_name] = fileparts(cal_out.ear_cal_file);
+    if isfinite(cal_out.level_at_0db)
+        notify(sprintf('Ear cal %s. This stimulus reaches %.1f %s at 0 dB attenuation.', ...
+            ec_name, cal_out.level_at_0db, cal_out.level_units));
+    else
+        notify(sprintf('Ear cal %s.', ec_name));
+    end
+end
+if cal_out.eq_applied
+    notify(sprintf('Correction filter applied (delay %d samples, rescaled x%.3f).', ...
+        cal_out.eq_delay_samples, cal_out.eq_scale));
 end
 
 %% ================================================================
@@ -304,6 +344,7 @@ for lev_idx = 1:n_levels
         save_data.cal_out           = cal_out;
         save_data.atten_db          = this_atten;
         save_data.level_requested   = this_level;
+        save_data.level_achieved    = cal_out.levels_achieved(lev_idx);
         save_data.level_units       = cal_out.level_units;
         save_data.level_was_clamped = cal_out.clamped(lev_idx);
 

@@ -36,11 +36,9 @@ if ~isempty(cfg.calibration.active_transducer_file)
     end
 end
 
-% Ear cal starts empty — loaded later if run
-[cal_ch1, cal_ch2] = ear_cal_load(save_dir); 
- 
-ear_cal.ch1 = cal_ch1.run.data; 
-ear_cal.ch2 = cal_ch2.run.data; 
+% In-ear cal: looked up from the session when the badge refreshes and
+% on every run (dpoae_earcal_context).
+ear_cal = [];
 
 %% --- Default params ---
 % if lab_default project, use the params in this folder, otherwise, use the
@@ -205,6 +203,8 @@ sweepType = makeField(ctrlGrid, 'Log/Linear Sweep', 1, 5, 'drop', {'Log', 'Linea
 sweepf2min = makeField(ctrlGrid, 'Min F2', 1, 7, 'edit', string(params.min_f2_hz), swept_color); 
 sweepf2max = makeField(ctrlGrid, 'Max F2', 1, 8, 'edit', string(params.max_f2_hz), swept_color); 
 sweepBuffDur = makeField(ctrlGrid, 'Buff Dur (ms)', 1, 9, 'edit', string(params.buffdur_ms), swept_color); 
+sweepCal = makeField(ctrlGrid, 'Sweep cal', 2, 6, 'drop', {'Filter', 'Amplitude'}, swept_color);
+sweepCal.Value = sweepCalItem(params);
 disDuration = makeField(ctrlGrid, 'Duration (ms)', 2, 4, 'edit', string(params.duration_ms), discrete_color); 
 disF2list = makeField(ctrlGrid, 'F2 List', 2, 5, 'edit', mat2str(params.f2_hz), discrete_color); 
 levelf1 = makeField(ctrlGrid, 'F1 Level (dB)', 1, 2, 'edit', string(params.level_f1_dB)); 
@@ -325,6 +325,9 @@ applyVizBtn.Layout.Column = [1 2];
 
 % TODO: Add norms toggle
 
+refreshEarCalBadge();
+earDrop.ValueChangedFcn = @(~,~) refreshEarCalBadge();
+
 %% ================================================================
 %  CALLBACKS
 %% ================================================================
@@ -333,7 +336,7 @@ applyVizBtn.Layout.Column = [1 2];
             is_swept = strcmp(stimTypeDrop.Value, 'swept');
     
             swept_fields    = {sweepRate, sweepDir, sweepType, ...
-                               sweepBuffDur, sweepf2min, sweepf2max};
+                               sweepBuffDur, sweepf2min, sweepf2max, sweepCal};
             discrete_fields = {disDuration, disF2list};
     
             for i = 1:length(swept_fields)
@@ -366,6 +369,31 @@ onStimTypeChanged();
         if ~isempty(err)
             uialert(fig, err, 'Invalid parameters');
             return
+        end
+
+        % --- In-ear calibration ---
+        % f1 plays on driver 1 and f2 on driver 2, both in the same ear.
+        % Look it up now, so a problem is a clear message before anything
+        % starts rather than an error part-way into a run.
+        ear_cal = [];
+        if strcmp(params.stim_type, 'swept') && ...
+                ismember(lower(params.cal_type), {'fpl', 'spl'})
+            [c1, c2, ecinfo] = dpoae_earcal_context(save_dir, cfg, tdt, params);
+            if isempty(c1) || isempty(c2)
+                uialert(fig, ecinfo.message, 'No usable ear calibration');
+                return
+            end
+            if ~isempty(ecinfo.warnings)
+                choice = uiconfirm(fig, ...
+                    sprintf('%s\n\nRun anyway?', strjoin(ecinfo.warnings, '\n')), ...
+                    'Check the ear calibration', ...
+                    'Options', {'Run anyway', 'Cancel'}, ...
+                    'DefaultOption', 2, 'CancelOption', 2, 'Icon', 'warning');
+                if strcmp(choice, 'Cancel')
+                    return
+                end
+            end
+            ear_cal = struct('f1', c1, 'f2', c2);
         end
 
         state.running  = true;
@@ -406,7 +434,52 @@ onStimTypeChanged();
     end
 
     function onEarCal()
-        uialert(fig, 'Ear cal not yet implemented.', 'Coming soon');
+        if state.running
+            uialert(fig, 'Stop the run first.', 'Run in progress');
+            return
+        end
+        % The RZ6 holds one circuit at a time, so release it for the ear
+        % cal window and take it back when that window closes.
+        if ~isempty(tdt)
+            tdt_close(tdt);
+            tdt = [];
+        end
+        runBtn.Enable    = 'off';
+        earCalBtn.Enable = 'off';
+        updateStatus('Ear cal window is open. Run is disabled until it closes.');
+        earcal_gui(save_dir, metadata, @() onEarCalClosed());
+    end
+
+    function onEarCalClosed()
+        if ~isvalid(fig)
+            return          % this window was closed while the ear cal was open
+        end
+        % The ear cal window saved runs with its own copy of the metadata,
+        % so reload the run counter or the next save collides.
+        metadata = session_load(save_dir);
+        try
+            tdt = tdt_init(cfg, 'acoustic');
+        catch
+            tdt = [];
+        end
+        runBtn.Enable    = 'on';
+        earCalBtn.Enable = 'on';
+        refreshEarCalBadge();
+        updateStatus('Ready.');
+    end
+
+    function refreshEarCalBadge()
+        p = struct('ear', lower(earDrop.Value), 'ear_cal_file', '');
+        [c1, c2, ecinfo] = dpoae_earcal_context(save_dir, cfg, tdt, p);
+        if isempty(c1) || isempty(c2)
+            cal_state = [];
+        else
+            cal_state = c1;
+        end
+        earCalLbl.Text            = calBadgeText('Ear cal', cal_state);
+        earCalLbl.BackgroundColor = calBadgeColor(cal_state);
+        earCalLbl.FontColor       = calBadgeFontColor(cal_state);
+        earCalLbl.Tooltip         = ecinfo.message;
     end
 
     function onSettings()
@@ -462,6 +535,7 @@ onStimTypeChanged();
         p.max_f2_hz    = str2double(sweepf2max.Value);
         p.speed        = str2double(sweepRate.Value);
         p.scale        = lower(sweepType.Value);   % 'log' or 'linear'
+        p.sweep_cal    = lower(sweepCal.Value);   % 'filter' or 'amplitude'
         p.buffdur_ms   = str2double(sweepBuffDur.Value);
         switch sweepDir.Value
             case 'Up';   p.sweepDirection =  1;
@@ -648,4 +722,13 @@ end
 
 function s = onoff(tf)
     if tf; s = 'on'; else; s = 'off'; end
+end
+
+function item = sweepCalItem(params)
+% Dropdown entry for params.sweep_cal; older project defaults have none.
+if isfield(params, 'sweep_cal') && strcmpi(params.sweep_cal, 'amplitude')
+    item = 'Amplitude';
+else
+    item = 'Filter';
+end
 end

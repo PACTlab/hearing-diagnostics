@@ -16,6 +16,14 @@ params.cal_type = 'FPL';
 params.apply_ear_cal = true; 
 params.ear_cal_file = ''; 
 
+% How a sweep is made constant-level (FPL/SPL at every instant):
+%   'filter'     the ear cal's correction filter is applied to the sweep
+%   'amplitude'  the digital amplitude is shaped over time from the ear
+%                cal's level curve (exact on the curve, no gain limits,
+%                leaves the sweep's phase alone)
+% Either way the run file records how flat the level came out.
+params.sweep_cal = 'filter';
+
 % Stimulus for both 
 params.rise_fall_ms       = 5;
 params.ratio = 1.22; 
@@ -53,8 +61,24 @@ params.noisefreqs_multiplier = 1 + -1*params.sweepDirection .* [.1:.02:.16];
 params.fs                 = 48828.125;     % TDT standard
 
 % Recording and analysis
-params.gain               = 20;        % read from the transducer file?
-params.VtoSPL   = (1 / (db2mag(params.gain) * 500e-3)) .* (1/20e-6); 
+% Probe mic amplifier dial (x1, x10, ...). The fixed 10x stage, the bare mic
+% sensitivity and the volts-to-pascals conversion live in the config
+% (mic_volts_to_pa), so DPOAE, the probe cal and the ear cal agree.
+params.mic_gain_dial = 10;
+
+% Fitted amplitude in volts at the RZ6 input -> re 20 uPa
+params.VtoSPL = mic_volts_to_pa(1, config_load(), params.mic_gain_dial) / 20e-6;
+
+% The old literals (gain 20 dB, 500 mV/Pa, which assumed the dial at x10)
+% should agree with the config. If they do not, say so.
+legacy_vtospl = (1 / (db2mag(20) * 500e-3)) / 20e-6;
+if abs(20 * log10(params.VtoSPL / legacy_vtospl)) > 0.5
+    warning('dpoae_default_params:vtosplChanged', ...
+        ['VtoSPL from the config differs from the old literals by %.1f dB ' ...
+         '(config mic sensitivity / amp gain vs 500 mV/Pa with a x10 dial). ' ...
+         'Levels will differ from earlier DPOAE runs.'], ...
+        20 * log10(params.VtoSPL / legacy_vtospl));
+end
 params.npoints = 512; 
 
 % Artifact rejection — placeholder
