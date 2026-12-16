@@ -42,8 +42,10 @@ invoke(RP,'ConnectRZ6','GB',USB_ch); % opens the RP2 device
 % Use the tags listed above to specify below:
 %--------------------------------------------------------------------------
 invoke(RP,'LoadCOFsf',CIR_PATH,FS_tag); %loads the circuit using the specified sampling freq.
-FS_vec=[6 12 25 50 100 200]*1e3; %NOT EXACT!!!!!!!!!!!!!!!!!!!
-FS=FS_vec(FS_tag+1);
+
+%FS_vec=[6 12 25 50 100 200]*1e3; %NOT EXACT!!!!!!!!!!!!!!!!!!!
+%FS=FS_vec(FS_tag+1);
+FS = double(invoke(RP,'GetSFreq')); % get the real fs from the hardware, was reading the earlier tag value
 
 invoke(RP,'Run'); %start running the circuit
 

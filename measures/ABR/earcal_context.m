@@ -6,9 +6,9 @@ function [ear_cal, info] = earcal_context(save_dir, cfg, tdt, params)
 % probe driver the measure will play through (earcal_lookup), and packages
 % it with its correction filter and provenance.
 %
-% Which driver? ABR plays params.ear 'left' on RZ6 output A (probe driver
-% 1) and 'right' on output B (probe driver 2), as abr_run does. This is the
-% ONE place that mapping is written down. If a measure should use a
+% Which driver? Decided by probe_driver_for_ear: 'left' -> RZ6 output A
+% (probe driver 1), 'right' -> output B (probe driver 2). That function is
+% the ONE place the mapping is written down. If a measure should use a
 % different driver, set params.cal_driver (1 or 2).
 %
 % Inputs:
@@ -38,10 +38,8 @@ info    = struct('source', 'none', 'driver_col', NaN, 'message', '', ...
 switch lower(params.ear)
     case 'left'
         ear_name = 'Left';
-        driver   = 1;
     case 'right'
         ear_name = 'Right';
-        driver   = 2;
     otherwise
         info.message = sprintf( ...
             ['In-ear calibration needs ear ''left'' or ''right'' (each ' ...
@@ -49,9 +47,8 @@ switch lower(params.ear)
         return
 end
 
-if isfield(params, 'cal_driver') && ~isempty(params.cal_driver)
-    driver = params.cal_driver;
-end
+% Mapping (and the params.cal_driver override) lives in probe_driver_for_ear.
+driver = probe_driver_for_ear(params);
 
 %% --- Lookup ---
 

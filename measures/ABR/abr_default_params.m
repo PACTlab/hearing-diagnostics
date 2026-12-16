@@ -24,7 +24,7 @@ params.stim_type          = 'toneburst';   % 'toneburst', 'click', 'chirp'
 %           click ear cal. Needs an ear cal in the session.
 % 'FPL'     dB peak-equivalent forward pressure level, from the same cal.
 % 'allstop' digital zeros AND max attenuation, for control runs.
-params.cal_type = 'atten';
+params.cal_type = 'SPL';
 
 % Spectral correction, independent of cal_type above. This is the real
 % "allpass" switch. false until an in-ear cal exists, otherwise every run
@@ -59,7 +59,7 @@ params.levels_dbspl       = [0 10 20 30 40 50 60 70 80];
 params.polarity           = 'alt'; % 'alt', 'cond', 'rare'
 
 % Presentation
-params.rate_hz            = 11.1;          % per second
+params.rate_hz            = 19.1;          % per second
 params.jitter_pct         = 1;            % +/- % of ISI jittered
 params.n_reps             = 512;           % per polarity per level
 
@@ -96,6 +96,7 @@ params.memory_reps        = 0;            % 0 = cumulative average, N = sliding 
 params.viz_window_ms    = [0 20];          % window for visualization
 params.amplitude_window_uV = [-2 2]; 
 params.viz_polarity = 'Separated';
+params.latency_ref = 'acoustic';
 
 % testing mode
 % Honoured by abr_gui: when true it skips tdt_init entirely rather than

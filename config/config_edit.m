@@ -75,6 +75,8 @@ printVal(config, 'Figure number',        'hardware.fig_num',        '%d');
 printVal(config, 'N channels',           'hardware.n_channels',     '%d');
 printVal(config, 'Mat 2 volts',          'hardware.mat2volts',      '%g V full scale');
 printVal(config, 'Electrode gain',       'hardware.electrode_gain', '%g (linear, applied in RPvds circuit)');
+printVal(config, 'AD loop delay',        'hardware.ad_delay_samples', '%d samples (buffer alignment)');
+printVal(config, 'AD delay measured at', 'hardware.ad_delay_fs_hz',   '%g Hz');
 
 fprintf('\n--- Swappable equipment ---\n');
 printVal(config, 'Probe id',             'equipment.probe.id',                '%s');
@@ -82,6 +84,8 @@ printVal(config, 'Probe description',    'equipment.probe.description',       '%
 printVal(config, 'Mic sensitivity',      'equipment.probe.mic_sens_v_per_pa', '%g V/Pa (bare mic, excludes amp)');
 printVal(config, 'Sensitivity source',   'equipment.probe.mic_sens_source',   '%s');
 printVal(config, 'Amp fixed gain',       'equipment.probe.amp_fixed_gain_db', '%g dB (dial is set per run)');
+printVec(config, 'Acoustic delay',       'equipment.probe.acoustic_delay_ms', 'ms [driver1 driver2], analysis only');
+printVal(config, 'Acoustic delay source','equipment.probe.acoustic_delay_source', '%s');
 
 fprintf('\n--- Calibration ---\n');
 printVal(config, 'Transducer cal max age', 'calibration.max_age_days', '%d days');
@@ -115,6 +119,13 @@ fprintf('\n');
 % It moves to equipment if the ephys amp ever becomes swappable.
 % config.hardware.electrode_gain              = 10000;
 
+% DA+AD loop delay: aligns record buffers with play buffers (tdt_play_record
+% drops this many samples). Depends on sample rate - config_ad_delay errors
+% if the rig runs at a rate other than ad_delay_fs_hz. Re-measure with
+% rigcheck_loopback if fs changes. NOT the probe's acoustic delay.
+config.hardware.ad_delay_samples            = 98;
+config.hardware.ad_delay_fs_hz              = 48828.125;
+
 % --- Swappable equipment ---
 % Change the id whenever the physical probe changes; that is what invalidates
 % the FPL calibration. Set mic_sens_source to 'measured yyyy-mm-dd' once the
@@ -124,6 +135,13 @@ fprintf('\n');
 % config.equipment.probe.mic_sens_v_per_pa    = 0.05;
 % config.equipment.probe.mic_sens_source      = 'nominal';
 % config.equipment.probe.amp_fixed_gain_db    = 20;
+
+% Driver -> probe-tip sound travel time, [driver1 driver2] in ms. Analysis
+% only (ABR latency re sound at the ear) - NOT buffer alignment; that is
+% hardware.ad_delay_samples. Re-measure with rigcheck_acoustic_delay whenever
+% the probe or its tubing changes.
+config.equipment.probe.acoustic_delay_ms     = [1.044 1.044];
+config.equipment.probe.acoustic_delay_source = 'measured 2026-12-16, coupler click onset, fs 50 kHz';
 
 % --- Calibration ---
 % max_age_days applies to the transducer calibration. The FPL probe cal has
@@ -240,6 +258,16 @@ if ~ok || isempty(v)
     fprintf('%-26s (not set)\n', [label ':']);
 else
     fprintf(['%-26s ' fmt '\n'], [label ':'], v);
+end
+end
+
+function printVec(config, label, path, units)
+% For numeric vectors, which printVal's single format cannot show.
+[v, ok] = getPath(config, path);
+if ~ok || isempty(v)
+    fprintf('%-26s (not set)\n', [label ':']);
+else
+    fprintf('%-26s %s %s\n', [label ':'], mat2str(v), units);
 end
 end
 

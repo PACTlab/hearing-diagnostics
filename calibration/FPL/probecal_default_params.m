@@ -4,7 +4,7 @@ function params = probecal_default_params()
 params.stub_mode = false; % true to run w/o tdt
 
 % Equipment settings: 
-params.CavTemp_C = 24; 
+params.CavTemp_C = 22; 
 params.CavDiam_cm = 0.8; % cm 
 params.cav_lengths_mm = [83, 54.3, 40, 25.6, 18.5]+5.7;
 params.drivers = [1, 2]; 
@@ -32,7 +32,7 @@ params.delay_comp = 1;
 
 % for calculations
 params.f_err_khz = [2 8]; % range of freq over which Thevenin calibration error is computed 
-params.len_search_cm = [1 12]; 
+params.len_search_cm = [1.8 12]; 
 
 % some values to check if the run is good 
 params.length_tol_pct = 10; 

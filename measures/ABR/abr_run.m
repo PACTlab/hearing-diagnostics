@@ -17,7 +17,20 @@ function metadata = abr_run(params, save_dir, metadata, tdt, cal_ctx, callbacks)
 %                 .add_prev(t, avg_uv, level, freq)
 %                 .should_stop()  returns logical
 %                 .update_title(msg)
+%                 .set_time_axis(shift_ms, label)   optional; called once
+%                     before acquisition with the display time reference
 %               Pass [] to run headless with no display updates.
+%
+% TIME AXES (saved per level):
+%   save_data.t_ms           re ELECTRICAL onset. Record buffers are aligned
+%                            to play buffers using the measured AD delay
+%                            (config_ad_delay), so t = 0 is when the
+%                            stimulus leaves the DAC.
+%   save_data.t_ms_acoustic  re sound at the probe tip: t_ms minus the
+%                            probe's acoustic delay for the driver used
+%                            (config_probe_acoustic_delay).
+%   params.latency_ref ('acoustic' default | 'electrical') chooses which
+%   one the GUI displays. Neither choice alters the saved data.
 
 %% --- Validate ---
 
@@ -40,6 +53,24 @@ if ~isempty(cal_ctx) && ~isfield(cal_ctx, 'transducer_cal') && ...
     cal_ctx = struct('transducer_cal', cal_ctx);
 end
 
+%% --- Config, delays, time reference ---
+% Loaded once. Both delays error if unset rather than silently using 0.
+
+cfg = config_load();
+
+% Electrical DA+AD loop delay: aligns record buffers with play buffers.
+if stub_mode
+    delayComp = 0;          % stub data are generated already aligned
+    ad_delay  = 0;
+else
+    ad_delay   = config_ad_delay(cfg, tdt);
+    tdt.ADdelay = ad_delay;  % local copy only; tdt_play_record reads it
+    delayComp  = 1;
+end
+
+% Acoustic delay of the probe: display/analysis only, never buffer trimming.
+tref = abr_time_reference(cfg, params);
+
 %% --- In-ear calibration ---
 % FPL and SPL need it. The correction filter needs it for broadband
 % stimuli only; tone bursts are never filtered. The GUI normally looks
@@ -55,7 +86,7 @@ needs_filter   = params.apply_ear_cal && ~strcmpi(params.stim_type, 'toneburst')
 has_ear_cal    = isfield(cal_ctx, 'ear_cal') && ~isempty(cal_ctx.ear_cal);
 
 if (is_level_cal || needs_filter) && ~has_ear_cal
-    [ear_cal_ctx, ec_info] = earcal_context(save_dir, config_load(), tdt, params);
+    [ear_cal_ctx, ec_info] = earcal_context(save_dir, cfg, tdt, params);
     if ~isempty(ear_cal_ctx)
         cal_ctx.ear_cal = ear_cal_ctx;
     elseif is_level_cal
@@ -72,6 +103,10 @@ epoch_samples = round(diff(params.rec_window_ms) / 1000 * params.fs);
 
 % Sample-accurate time vector: spacing is 1/fs, not diff/(n-1).
 t_epoch = (0:epoch_samples-1) / params.fs * 1000 + params.rec_window_ms(1);
+
+% Display axis. Both axes are saved; see TIME AXES in the header.
+t_acoustic = t_epoch - tref.acoustic_delay_ms;
+t_display  = t_epoch - tref.shift_ms;
 
 %% ================================================================
 %  STIMULUS — built once, level-independent
@@ -119,6 +154,20 @@ end
 if cal_out.eq_applied
     notify(sprintf('Correction filter applied (delay %d samples, rescaled x%.3f).', ...
         cal_out.eq_delay_samples, cal_out.eq_scale));
+end
+
+if stub_mode
+    notify(sprintf('Timing: stub mode (no AD delay). Display re %s.', tref.ref));
+else
+    notify(sprintf(['Timing: AD delay %d samples compensated. Acoustic delay ' ...
+        '%.3f ms (driver %s, %s). Display re %s.'], ad_delay, ...
+        tref.acoustic_delay_ms, mat2str(tref.drivers), tref.source, tref.ref));
+end
+for wi = 1:numel(tref.warnings)
+    fprintf(2, '  timing: %s\n', tref.warnings{wi});
+end
+if has_callbacks && isfield(callbacks, 'set_time_axis')
+    callbacks.set_time_axis(tref.shift_ms, tref.label);
 end
 
 %% ================================================================
@@ -206,11 +255,9 @@ for lev_idx = 1:n_levels
         att_ch2 = this_atten;
 
         %% --- Playback settings ---
+        % delayComp is set once above from config_ad_delay.
         Nreps     = 1;
         throwAway = 0;
-        delayComp = 0;   % TODO audit finding #2: tdt.ADdelay (~5.08 ms)
-                         % is not being removed. Every waveform is offset
-                         % by about one ABR wave.
 
         %% --- Play and record ---
         if stub_mode
@@ -277,7 +324,7 @@ for lev_idx = 1:n_levels
                 avg_neg = running_sum_neg / rep_accepted_neg;
             end
 
-            callbacks.update_waveform(t_epoch, ...
+            callbacks.update_waveform(t_display, ...
                 avg_combined * 1e6, avg_pos * 1e6, avg_neg * 1e6);
 
             % Scalar noise estimate from accepted reps only. std() of a
@@ -302,7 +349,15 @@ for lev_idx = 1:n_levels
         save_params              = params;
         save_params.levels_dbspl = this_level;
 
-        save_data.t_ms            = t_epoch;
+        save_data.t_ms            = t_epoch;      % re electrical onset
+        save_data.t_ms_acoustic   = t_acoustic;   % re sound at probe tip
+
+        % Timing provenance. ad_delay_compensated is absent from data
+        % recorded before this change: those t_ms are late by the loop
+        % delay (98 samples = 1.96 ms at 50 kHz).
+        save_data.ad_delay_compensated = logical(delayComp);
+        save_data.ad_delay_samples     = ad_delay;
+        save_data.time_ref             = tref;
 
         % Trim to reps actually run. Preallocated rows that were never
         % filled would otherwise be saved as zeros and pull any offline
@@ -367,7 +422,7 @@ for lev_idx = 1:n_levels
         end
 
         if has_callbacks
-            callbacks.add_prev(t_epoch, final_avg * 1e6, ...
+            callbacks.add_prev(t_display, final_avg * 1e6, ...
                 this_level, params.frequency_hz);
         end
     else

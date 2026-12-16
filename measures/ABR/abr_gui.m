@@ -55,6 +55,7 @@ ear_cal = [];
 state.running  = false;
 state.stop_req = false;
 state.stub_mode = isempty(tdt); 
+state.t_shift_ms = 0;   % display axis = t_ms - t_shift_ms (set by abr_run)
 prevAxes       = {};
 
 % Show stub mode warning in status bar if active
@@ -484,6 +485,7 @@ refreshEarCalBadge();
         callbacks.add_prev = @(t, avg, lv, f) addPrevWaveform(t, avg, lv, f);
         callbacks.should_stop     = @()              state.stop_req;
         callbacks.update_title = @(msg) setWaveTitle(msg);
+        callbacks.set_time_axis = @(shift, label) setTimeAxis(shift, label);
 
         try
             metadata = abr_run(params, save_dir, metadata, tdt, cal_ctx, callbacks);
@@ -694,6 +696,15 @@ refreshEarCalBadge();
         wavePanel.Title = msg;
     end
 
+    function setTimeAxis(shift_ms, label)
+        % Called once by abr_run before acquisition. The waveforms arrive
+        % on the display axis; shift_ms is kept so the baseline can still
+        % be taken before the ELECTRICAL onset (see updateWaveform).
+        state.t_shift_ms = shift_ms;
+        xlabel(waveAx, label);
+        xlabel(prevAx, label);
+    end
+
     function resetLevels()
         levelsField.Value = default_levels_str;
     end
@@ -714,10 +725,13 @@ refreshEarCalBadge();
 
 function updateWaveform(t, avg_combined, avg_pos, avg_neg)
 
-       % Baseline correct each
-        avg_combined = baselineCorrect(avg_combined, t);
-        avg_pos      = baselineCorrect(avg_pos, t);
-        avg_neg      = baselineCorrect(avg_neg, t);
+       % Baseline correct each, using only samples before the ELECTRICAL
+        % onset. On the acoustic axis, t < 0 would also include the tube
+        % delay after onset, where any electrical stimulus artifact sits.
+        bl_end = -state.t_shift_ms;
+        avg_combined = baselineCorrect(avg_combined, t, bl_end);
+        avg_pos      = baselineCorrect(avg_pos, t, bl_end);
+        avg_neg      = baselineCorrect(avg_neg, t, bl_end);
 
         % Pick which average to display based on polarity dropdown
         switch viz_polarityDrop.Value
@@ -804,8 +818,10 @@ end   % abr_gui
 %  LOCAL FUNCTIONS
 %% ================================================================
 
-function sig = baselineCorrect(sig, t)
-    pre_stim_idx = t < 0;
+function sig = baselineCorrect(sig, t, t_end)
+% Subtract the mean of samples with t < t_end (default 0).
+    if nargin < 3, t_end = 0; end
+    pre_stim_idx = t < t_end;
     if any(pre_stim_idx) && ~all(sig(pre_stim_idx) == 0)
         sig = sig - mean(sig(pre_stim_idx));
     end

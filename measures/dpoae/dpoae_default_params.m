@@ -86,7 +86,7 @@ params.artifact_reject    = false;
 params.artifact_thresh  = 40;         % how to determine what to toss, ignored if above is false
 
 % Display
-params.amplitude_window_dB = [-30 70 ]; 
+params.amplitude_window_dB = [-30 80 ]; 
 
 % testing mode
 params.stub_mode = false;   % set to true for testing without hardware
