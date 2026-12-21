@@ -36,17 +36,6 @@ end
 
 %% --- Load calibration ---
 
-% Load transducer cal if configured
-transducer_cal = [];
-if ~isempty(cfg.calibration.active_transducer_file)
-    try
-        transducer_cal = cal_load_transducer(cfg.calibration.active_transducer_file);
-    catch e
-        warning('abr_gui:calLoadFailed', ...
-            'Could not load transducer cal: %s', e.message);
-    end
-end
-
 % Ear cal starts empty — loaded later if run
 ear_cal = [];
 
@@ -67,7 +56,7 @@ end
 
 fig = uifigure(...
     'Name',            sprintf('ABR — %s', metadata.subject_id), ...
-    'Position',        [50 50 1200 750], ...
+    'Position',        [50 225 1200 750], ...
     'CloseRequestFcn', @(~,~) onCloseRequest());
 
 %% ================================================================
@@ -94,7 +83,7 @@ subjectPanel.Layout.Row    = 1;
 subjectPanel.Layout.Column = 1;
 
 subGrid = uigridlayout(subjectPanel, [1 10]);
-subGrid.ColumnWidth     = {80, 100, 100, 100, 100, 8, 110, 110, 110, '1x'};
+subGrid.ColumnWidth     = {80, 100, 100, 100, 100, 8, 200, 75, 110, '1x'};
 subGrid.Padding         = [10 6 10 6];
 subGrid.ColumnSpacing   = 12;
 subGrid.BackgroundColor = 'w';
@@ -119,18 +108,7 @@ divLbl = uilabel(subGrid, 'Text', '|', 'FontColor', [0.8 0.8 0.8]);
 divLbl.Layout.Row    = 1;
 divLbl.Layout.Column = 6;
 
-% Cal status badges
-calBadge = gui_cal_badge('Transducer', transducer_cal); 
-transducerCalLbl = uilabel(subGrid, ...
-    'Text',                calBadge.text, ...
-    'FontSize',            11, ...
-    'HorizontalAlignment', 'center', ...
-    'BackgroundColor',     calBadge.badgeColor, ...
-    'FontColor',           calBadge.fontColor);
-transducerCalLbl.Layout.Row    = 1;
-transducerCalLbl.Layout.Column = 7;
-
-calBadge = gui_cal_badge('Ear cal', ear_cal); 
+calBadge = gui_cal_badge('Ear Cal', ear_cal); 
 earCalLbl = uilabel(subGrid, ...
     'Text',                calBadge.text, ...
     'FontSize',            11, ...
@@ -138,7 +116,12 @@ earCalLbl = uilabel(subGrid, ...
     'BackgroundColor',     calBadge.badgeColor, ...
     'FontColor',           calBadge.fontColor);
 earCalLbl.Layout.Row    = 1;
-earCalLbl.Layout.Column = 8;
+earCalLbl.Layout.Column = 7;
+
+earCalBtn = uibutton(subGrid, 'Text', 'New Ear Cal', ...
+    'ButtonPushedFcn', @(~,~) onEarCal());
+earCalBtn.Layout.Row    = 1;
+earCalBtn.Layout.Column = 8;
 
 if state.stub_mode
     stubLbl = uilabel(subGrid, ...
@@ -153,23 +136,13 @@ if state.stub_mode
 end
 
 % Buttons
-btnGrid = uigridlayout(subGrid, [1 3]);
+btnGrid = uigridlayout(subGrid, [1 2]);
 btnGrid.Layout.Row      = 1;
 btnGrid.Layout.Column   = 10;
-btnGrid.ColumnWidth     = {'1x', '1x', '1x'};
+btnGrid.ColumnWidth     = {'1x', '2x'};
 btnGrid.Padding         = [0 4 0 4];
 btnGrid.ColumnSpacing   = 6;
 btnGrid.BackgroundColor = 'w';
-
-earCalBtn = uibutton(btnGrid, 'Text', 'Ear cal', ...
-    'ButtonPushedFcn', @(~,~) onEarCal());
-earCalBtn.Layout.Row    = 1;
-earCalBtn.Layout.Column = 1;
-
-settingsBtn = uibutton(btnGrid, 'Text', 'Settings', ...
-    'ButtonPushedFcn', @(~,~) onSettings());
-settingsBtn.Layout.Row    = 1;
-settingsBtn.Layout.Column = 2;
 
 quitBtn = uibutton(btnGrid, 'Text', 'Quit ABR', ...
     'FontColor',       [0.8 0.1 0.1], ...
@@ -437,7 +410,7 @@ refreshEarCalBadge();
         % FPL and SPL need it, and the correction filter needs it for
         % broadband stimuli. Look it up now, so a problem is a clear message
         % before anything starts rather than an error part-way into a run.
-        cal_ctx      = struct('transducer_cal', transducer_cal);
+        cal_ctx      = struct();
         ct           = lower(params.cal_type);
         is_level_cal = ismember(ct, {'fpl', 'spl'});
         needs_filter = params.apply_ear_cal && ~strcmp(params.stim_type, 'toneburst');
@@ -481,7 +454,8 @@ refreshEarCalBadge();
         % Build callbacks
         callbacks.update_status   = @(msg)           updateStatus(msg);
         callbacks.update_waveform = @(t, avg_combined, avg_pos, avg_neg) ...
-            updateWaveform(t, avg_combined, avg_pos, avg_neg);        callbacks.update_noise    = @(rms)           updateNoise(rms);
+            updateWaveform(t, avg_combined, avg_pos, avg_neg);
+        callbacks.update_noise    = @(rms)           updateNoise(rms);
         callbacks.add_prev = @(t, avg, lv, f) addPrevWaveform(t, avg, lv, f);
         callbacks.should_stop     = @()              state.stop_req;
         callbacks.update_title = @(msg) setWaveTitle(msg);
@@ -598,10 +572,6 @@ refreshEarCalBadge();
             earCalLbl.FontColor       = [0.10 0.40 0.20];
             earCalLbl.Tooltip         = ecinfo.message;
         end
-    end
-
-    function onSettings()
-        uialert(fig, 'Settings not yet implemented.', 'Coming soon');
     end
 
     function onCloseRequest()

@@ -1,7 +1,8 @@
 function params = dpoae_default_params()
-% ABR_DEFAULT_PARAMS  Returns default parameters for ABR data collection.
+% DPOAE_DEFAULT_PARAMS  Returns default parameters for DPOAE data collection.
 % Edit values here to change lab defaults.
-% Do not add/remove fields without updating abr_make_stimulus and abr_run.
+% Do not add/remove fields without updating dpoae_make_stimulus,
+% dpoae_validate_params and dpoae_run.
 
 params.measure_type       = 'DPOAE';
 
@@ -9,7 +10,7 @@ params.measure_type       = 'DPOAE';
 params.ear = 'right'; 
 
 % Stimulus type
-params.stim_type          = 'swept';   % 'swept' or 'discrete
+params.stim_type          = 'swept';   % 'swept' or 'discrete'
 
 % Calibration Type (stimulus) 
 params.cal_type = 'FPL'; 
@@ -45,7 +46,8 @@ params.buffdur_ms   = 250;
 params.level_f2_dB      = 65;
 params.level_f1_dB      = 55; 
 
-% Presentation
+% Presentation: trials per run (swept) or per F2 (discrete) when
+% auto_stop is off. With auto_stop on, minTrials to maxTrials.
 params.trials         = 12; 
 
 % Auto Collect parameters
@@ -53,7 +55,7 @@ params.auto_stop = false;
 params.SNRcriterion = 6; 
 params.maxTrials = 50; 
 params.minTrials = 12; 
-params.ThrowAway = 1; 
+params.ThrowAway = 1;   % not used by dpoae_run (it passes throwAway = 0)
 params.windowDuration_ms = 250; 
 params.noisefreqs_multiplier = 1 + -1*params.sweepDirection .* [.1:.02:.16]; 
 

@@ -4,6 +4,8 @@ function probecal_gui(save_dir, metadata)
 % Works with or without a session:
 %   probecal_gui()                    calibration only (no subject)
 %   probecal_gui(save_dir, metadata)  opened from the session launcher
+% The main script for actually running the FPL probe (which should match
+% our original FPL probe calibrations from Hari Bharadwaj is probecal_measure_cavity
 %
 % The calibration is equipment data, not subject data: it is always saved
 % to cfg.calibration.fpl_data_dir, never to the session folder. The session
@@ -18,12 +20,10 @@ function probecal_gui(save_dir, metadata)
 % calibration dashed, norm band) and the noise floor (dotted) are drawn
 % for the most recently run cavity only, to keep the plots readable.
 %
-% Does not block (no uiwait), so the launcher can register the window as
-% soon as this function returns.
 
 WINDOW_LABEL = 'FPL Cal';      % must match the label the launcher uses
-PREF_DB      = 20*log10(20e-6); % dB re 1 Pa of 20 uPa; dB SPL = dB(Pa) - PREF_DB
-F_LIM        = [100, 24e3];     % plot range; phase is unwrapped only inside it
+Pref_dB      = 20*log10(20e-6); % dB re 1 Pa of 20 uPa; dB SPL = dB(Pa) - PREF_DB
+F_LIM        = [100, 24e3]/1e3;     % plot range; phase is unwrapped only inside it, kHz
 N_DRV_PLOT   = 2;               % plot columns, one per driver
 
 if nargin < 1, save_dir = ''; end
@@ -34,12 +34,9 @@ if nargin < 2, metadata = []; end
 cfg    = config_load();
 params = probecal_default_params();
 n_cav  = numel(params.cav_lengths_mm);
-CAV_COL = lines(n_cav);         % the one place cavity colors are defined
+CAV_COL = lines(n_cav);         % defines cavity colors
 
 %% --- Hardware ---
-% No silent fallback: if the TDT is missing and stub mode was not asked
-% for, the operator must choose stub mode explicitly or the window stays
-% unable to measure.
 
 tdt = [];
 no_hardware = false;
@@ -59,10 +56,10 @@ hist    = loadHistory();
 
 %% --- Figure ---
 
-fig = uifigure('Name', 'FPL Probe Cal', 'Position', [80 40 1100 960], ...
+fig = uifigure('Name', 'FPL Probe Cal', 'Position', [80 60 1100 960], ...
     'CloseRequestFcn', @(~,~) onClose());
 setappdata(fig, 'HearingMeasureLabel', WINDOW_LABEL);
-setappdata(fig, 'CavColors', CAV_COL);   % read by the layout test
+setappdata(fig, 'CavColors', CAV_COL);   
 
 main = uigridlayout(fig, [5 1]);
 main.RowHeight  = {44, 44, 58, '1x', 80};
@@ -179,8 +176,8 @@ end
             R{k} = res;
             plotCavity(k);
             if res.ok
-                addMsg(sprintf('Cavity %d OK: length %s mm, SNR %s dB, kept %s.', k, ...
-                    fmtPair(res.length_mm, '%.2f'), fmtPair(res.snr_db, '%.0f'), ...
+                addMsg(sprintf('Cavity %d OK: length %s mm, kept %s.', k, ...
+                    fmtPair(res.length_mm, '%.2f'), ...
                     sprintf('%d/%d', res.n_good(1), res.n_total(1))));
             else
                 addMsg(sprintf('Cavity %d FLAGGED:', k));
@@ -221,8 +218,7 @@ end
         opts = struct();
         if ~fit.ok
             choice = uiconfirm(fig, ...
-                ['This fit did not pass. Save it as a FAILED calibration? ' ...
-                 'It will be kept for the record but never used by measures.'], ...
+                'This fit did not pass. Save it as a FAILED calibration? ', ...
                 'Save failed fit', 'Options', {'Save as failed', 'Cancel'}, ...
                 'DefaultOption', 2, 'CancelOption', 2, 'Icon', 'warning');
             if strcmp(choice, 'Cancel'), return, end
@@ -276,6 +272,12 @@ end
         end
         shutdownHardware();
         delete(fig);
+        
+        % Can add back in to go back to choosing session 
+        % if isempty(save_dir)
+        %     gui_launcher(); 
+        % end
+
     end
 
 %% ================================================================
@@ -355,10 +357,9 @@ end
     end
 
     function plotCavity(k)
-        % Replace cavity k's lines in the magnitude and phase plots, and
-        % move the history/noise overlays to cavity k.
+
         res = R{k};
-        f   = res.freq(2:end);
+        f   = res.freq(2:end)/1000; % to kHz 
         c   = CAV_COL(k, :);
         tag = sprintf('cav%d', k);
         nd  = numel(res.conditions.drivers);
@@ -373,8 +374,6 @@ end
             delete(findobj(a, 'Tag', 'overlay'));
         end
 
-        % Unwrap only inside the plot band: noisy bins near DC add
-        % spurious 2*pi jumps that offset the whole curve.
         inb = f >= F_LIM(1) & f <= F_LIM(2);
 
         j = [];
@@ -389,27 +388,23 @@ end
             % Overlays for this cavity only (not in the legend)
             if ~isempty(j)
                 if hist.n > 1
-                    hb = band(am, f, hist.norm.pcav_db_min(2:end, j, d) - PREF_DB, ...
-                                     hist.norm.pcav_db_max(2:end, j, d) - PREF_DB, c);
+                    hb = band(am, f, hist.norm.pcav_db_min(2:end, j, d) - Pref_dB, ...
+                                     hist.norm.pcav_db_max(2:end, j, d) - Pref_dB, c);
                     hb.Tag = 'overlay';
                 end
-                plot(am, f, 20*log10(abs(hist.last.fit.pcav(2:end, j, d))) - PREF_DB, ...
+                plot(am, f, 20*log10(abs(hist.last.fit.pcav(2:end, j, d))) - Pref_dB, ...
                     '--', 'Color', c, 'LineWidth', 1, 'Tag', 'overlay');
             end
-            plot(am, f, 20*log10(abs(res.H_noise(2:end, d))) - PREF_DB, ...
-                ':', 'Color', c, 'LineWidth', 1, 'Tag', 'overlay');
 
             % The cavity's own lines
-            plot(am, f, 20*log10(abs(H)) - PREF_DB, ...
+            plot(am, f, 20*log10(abs(H)) - Pref_dB, ...
                 'Color', c, 'LineWidth', 1.6, 'Tag', tag, 'UserData', k);
             plot(axPh(d), f(inb), unwrap(angle(H(inb))), ...
                 'Color', c, 'LineWidth', 1.6, 'Tag', tag, 'UserData', k);
 
             drv = res.conditions.drivers(d);
-            if isempty(j)
-                sub = sprintf('Cav %d overlay: noise floor (dotted)', k);
-            else
-                sub = sprintf('Cav %d overlay: last cal (dashed), noise (dotted)', k);
+            if ~isempty(j)       
+                sub = sprintf('Cav %d overlay: last cal (dashed)', k);
             end
             title(am, {sprintf('Driver %d: magnitude', drv), sub}, ...
                 'FontWeight', 'normal');
@@ -419,9 +414,6 @@ end
     end
 
     function refreshLegend()
-        % Legend on driver 1 magnitude only (bottom-left), one entry per
-        % measured cavity, in cavity order. Rebuilt from tagged lines so
-        % re-runs never duplicate entries; AutoUpdate off keeps overlays out.
         am = axMag(1);
         h = findobj(am, '-regexp', 'Tag', '^cav\d+$');
         if isempty(h)
@@ -450,22 +442,22 @@ end
 
     function plotFit()
         clearFitPlots();
-        f = fit.freq(2:end);
+        f = fit.freq(2:end)/1000; % convert to kHz 
         col = lines(numel(fit.drivers));
         for d = 1:numel(fit.drivers)
             if hist.n > 1
-                band(ax3, f, hist.norm.Ps_db_min(2:end, d) - PREF_DB, ...
-                             hist.norm.Ps_db_max(2:end, d) - PREF_DB, col(d, :));
+                band(ax3, f, hist.norm.Ps_db_min(2:end, d) - Pref_dB, ...
+                             hist.norm.Ps_db_max(2:end, d) - Pref_dB, col(d, :));
                 band(ax4, f, hist.norm.Zs_db_min(2:end, d), ...
                              hist.norm.Zs_db_max(2:end, d), col(d, :));
             end
             if hist.n > 0
-                plot(ax3, f, 20*log10(abs(hist.last.fit.Ps(2:end, d))) - PREF_DB, ...
+                plot(ax3, f, 20*log10(abs(hist.last.fit.Ps(2:end, d))) - Pref_dB, ...
                     '--', 'Color', col(d, :));
                 plot(ax4, f, 20*log10(abs(hist.last.fit.Zs(2:end, d))), ...
                     '--', 'Color', col(d, :));
             end
-            plot(ax3, f, 20*log10(abs(fit.Ps(2:end, d))) - PREF_DB, ...
+            plot(ax3, f, 20*log10(abs(fit.Ps(2:end, d))) - Pref_dB, ...
                 'Color', col(d, :), 'LineWidth', 1.8);
             plot(ax4, f, 20*log10(abs(fit.Zs(2:end, d))), ...
                 'Color', col(d, :), 'LineWidth', 1.8);
@@ -513,7 +505,8 @@ end
     function ax = makeAx(parent, ttl, ylab, tag)
         ax = uiaxes(parent, 'XScale', 'log', 'XLim', F_LIM, 'Box', 'on', 'Tag', tag);
         hold(ax, 'on'); grid(ax, 'on');
-        title(ax, ttl); ylabel(ax, ylab); xlabel(ax, 'Frequency (Hz)');
+        xticks(ax, [.25, .5, 1, 2, 4, 8, 16]); 
+        title(ax, ttl); ylabel(ax, ylab); xlabel(ax, 'Frequency (kHz)');
     end
 
 end

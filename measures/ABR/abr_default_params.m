@@ -75,15 +75,7 @@ params.stim_delay_ms      = 1;           % put the stim a little bit in from the
 % This is APPLIED IN THE RPvds CIRCUIT, not in MATLAB. abr_run's recorded
 % data is therefore already electrode-referred volts, which is why it
 % converts to microvolts with a bare *1e6 and no division.
-%
-% The value is carried here and saved with every run (abr_run does
-% save_params = params) so offline analysis knows what gain was in force.
-% electrode_gain_applied records WHERE it was applied, so analysis code
-% does not divide by it a second time.
-%
-% Named electrode_gain rather than gain because DPOAE and MEMR used
-% params.gain for the probe mic amplifier in dB — same field name, a
-% factor of 500 apart. Mic gain now lives in params.mic_gain_db.
+
 params.electrode_gain          = cfg.hardware.electrode_gain;
 params.electrode_gain_applied  = 'circuit';   % 'circuit' | 'software' | 'none'
 
@@ -99,10 +91,6 @@ params.viz_polarity = 'Separated';
 params.latency_ref = 'acoustic';
 
 % testing mode
-% Honoured by abr_gui: when true it skips tdt_init entirely rather than
-% relying on the connection failing. Previously this field was defined and
-% read by nothing, so the documented way to test without hardware did not
-% work.
 params.stub_mode = false;
 
 end

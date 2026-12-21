@@ -16,37 +16,26 @@ end
 %% --- Load the General Config --- 
 cfg = config_load();
 
-%% --- Connect with TDT
-try
-    tdt = tdt_init(cfg, 'acoustic');
-catch
-    tdt = [];
-end
-
-%% --- Load calibration ---
-
-% Load transducer cal if configured
-transducer_cal = [];
-if ~isempty(cfg.calibration.active_transducer_file)
-    try
-        transducer_cal = cal_load_transducer(cfg.calibration.active_transducer_file);
-    catch e
-        warning('dpoae_gui:calLoadFailed', ...
-            'Could not load transducer cal: %s', e.message);
-    end
-end
-
-% In-ear cal: looked up from the session when the badge refreshes and
-% on every run (dpoae_earcal_context).
-ear_cal = [];
-
 %% --- Default params ---
 % if lab_default project, use the params in this folder, otherwise, use the
 % params in the project folder. If no params in the project folder, use
 % lab_defaults.
 params = project_load_defaults('dpoae', metadata.project);
 
-default_levels_str = []; 
+%% --- Connect with TDT
+% Stub mode only when asked for, as in abr_gui. A failed connection is an
+% error, not a quiet switch to fake data.
+if params.stub_mode
+    tdt = [];
+    fprintf('params.stub_mode is true — skipping TDT connection.\n');
+else
+    tdt = tdt_init(cfg, 'acoustic');
+end
+
+% In-ear cal: looked up from the session when the badge refreshes and
+% on every run (dpoae_earcal_context).
+ear_cal = [];
+
 
 %% --- State ---
 state.running  = false;
@@ -115,15 +104,6 @@ divLbl.Layout.Row    = 1;
 divLbl.Layout.Column = 6;
 
 % Cal status badges
-transducerCalLbl = uilabel(subGrid, ...
-    'Text',                calBadgeText('Transducer', transducer_cal), ...
-    'FontSize',            11, ...
-    'HorizontalAlignment', 'center', ...
-    'BackgroundColor',     calBadgeColor(transducer_cal), ...
-    'FontColor',           calBadgeFontColor(transducer_cal));
-transducerCalLbl.Layout.Row    = 1;
-transducerCalLbl.Layout.Column = 7;
-
 earCalLbl = uilabel(subGrid, ...
     'Text',                calBadgeText('Ear cal', ear_cal), ...
     'FontSize',            11, ...
@@ -131,7 +111,7 @@ earCalLbl = uilabel(subGrid, ...
     'BackgroundColor',     calBadgeColor(ear_cal), ...
     'FontColor',           calBadgeFontColor(ear_cal));
 earCalLbl.Layout.Row    = 1;
-earCalLbl.Layout.Column = 8;
+earCalLbl.Layout.Column = [7,8];
 
 if state.stub_mode
     stubLbl = uilabel(subGrid, ...
@@ -285,13 +265,14 @@ waveAx = uiaxes(waveGrid, ...
 waveAx.Layout.Row    = 1;
 waveAx.Layout.Column = 1;
 xlabel(waveAx, 'Frequency (Hz)');
-ylabel(waveAx, 'Amplitude (dB)');
 hold(waveAx, 'on');
 
-avgLineDP     = plot(waveAx, NaN, NaN, 'LineWidth', 1.8);   % primary line
-avgLineNF     = plot(waveAx, NaN, NaN, 'LineWidth', 1.8); 
-avgLineF1     = plot(waveAx, NaN, NaN, 'LineWidth', 1.8);   % primary line
-avgLineF2     = plot(waveAx, NaN, NaN, 'LineWidth', 1.8); 
+avgLineDP     = plot(waveAx, NaN, NaN, 'LineWidth', 1.8, 'DisplayName', 'DP (2f1-f2)');
+avgLineNF     = plot(waveAx, NaN, NaN, 'LineWidth', 1.8, 'DisplayName', 'Noise floor');
+avgLineF1     = plot(waveAx, NaN, NaN, 'LineWidth', 1.8, 'DisplayName', 'F1');
+avgLineF2     = plot(waveAx, NaN, NaN, 'LineWidth', 1.8, 'DisplayName', 'F2');
+legend(waveAx, 'Location', 'southwest');
+ylabel(waveAx, 'Level (dB re 20 \muPa RMS)');
 
 % Plotting Panel 
 plotPanel = uipanel(plotGrid, ...
@@ -373,17 +354,17 @@ onStimTypeChanged();
 
         % --- In-ear calibration ---
         % f1 plays on driver 1 and f2 on driver 2, both in the same ear.
-        % Look it up now, so a problem is a clear message before anything
-        % starts rather than an error part-way into a run.
         ear_cal = [];
-        if strcmp(params.stim_type, 'swept') && ...
-                ismember(lower(params.cal_type), {'fpl', 'spl'})
+        if ismember(lower(params.cal_type), {'fpl', 'spl'})
             [c1, c2, ecinfo] = dpoae_earcal_context(save_dir, cfg, tdt, params);
-            if isempty(c1) || isempty(c2)
+            if (isempty(c1) || isempty(c2)) && state.stub_mode
+                % dpoae_run runs uncalibrated and marks the saved cal as
+                % skipped. The stub ear ignores attenuation anyway.
+                updateStatus('Stub mode, no ear cal: running uncalibrated.');
+            elseif isempty(c1) || isempty(c2)
                 uialert(fig, ecinfo.message, 'No usable ear calibration');
                 return
-            end
-            if ~isempty(ecinfo.warnings)
+            elseif ~isempty(ecinfo.warnings)
                 choice = uiconfirm(fig, ...
                     sprintf('%s\n\nRun anyway?', strjoin(ecinfo.warnings, '\n')), ...
                     'Check the ear calibration', ...
@@ -393,18 +374,29 @@ onStimTypeChanged();
                     return
                 end
             end
-            ear_cal = struct('f1', c1, 'f2', c2);
+            if ~isempty(c1) && ~isempty(c2)
+                ear_cal = struct('f1', c1, 'f2', c2);
+            end
         end
 
         state.running  = true;
         state.stop_req = false;
         setRunning(true);
 
+        % Clear the last run. Discrete results are a few points, so markers.
+        if strcmp(params.stim_type, 'discrete')
+            mk = 'o';
+        else
+            mk = 'none';
+        end
+        set([avgLineDP avgLineNF avgLineF1 avgLineF2], ...
+            'XData', NaN, 'YData', NaN, 'Marker', mk);
+        wavePanel.Title = 'Running average';
+
         % Build callbacks
         callbacks.update_status   = @(msg)           updateStatus(msg);
         callbacks.update_waveform = @(result) ...
-            updateWaveform(result);        
-        callbacks.update_noise    = @(rms)           updateNoise(rms);
+            updateWaveform(result);
         callbacks.should_stop     = @()              state.stop_req;
         callbacks.update_title = @(msg) setWaveTitle(msg);
 
@@ -457,13 +449,20 @@ onStimTypeChanged();
         % The ear cal window saved runs with its own copy of the metadata,
         % so reload the run counter or the next save collides.
         metadata = session_load(save_dir);
-        try
-            tdt = tdt_init(cfg, 'acoustic');
-        catch
-            tdt = [];
+        earCalBtn.Enable = 'on';
+        if ~state.stub_mode
+            try
+                tdt = tdt_init(cfg, 'acoustic');
+            catch e
+                % Keep Run disabled rather than carry on with no hardware.
+                uialert(fig, sprintf(['Could not reconnect to the RZ6 after the ' ...
+                    'ear cal:\n%s\n\nClose and reopen DPOAE.'], e.message), ...
+                    'TDT not connected');
+                updateStatus('TDT not connected. Close and reopen DPOAE.');
+                return
+            end
         end
         runBtn.Enable    = 'on';
-        earCalBtn.Enable = 'on';
         refreshEarCalBadge();
         updateStatus('Ready.');
     end
@@ -541,11 +540,20 @@ onStimTypeChanged();
             case 'Up';   p.sweepDirection =  1;
             case 'Down'; p.sweepDirection = -1;
         end
+        % The stimulus code takes the direction from the SIGN of the rate,
+        % so the rate field is a magnitude and the dropdown sets the sign.
+        p.speed = abs(p.speed) * p.sweepDirection;
+        % Noise frequencies sit on the side the sweep has already passed;
+        % the defaults compute them for an up sweep only.
+        p.noisefreqs_multiplier = 1 - p.sweepDirection .* (0.10:0.02:0.16);
 
         % --- Discrete-specific params ---
     else
         p.duration_ms  = str2double(disDuration.Value);
-        p.f2_hz        = str2num(disF2list.Value); %#ok<ST2NM>
+        % Numbers separated by spaces, commas or semicolons, brackets
+        % optional. Anything unreadable becomes NaN and fails validation.
+        tok = regexp(disF2list.Value, '[^\s,;\[\]]+', 'match');
+        p.f2_hz        = str2double(tok);
     end
 
     % --- Viz params (display only, not passed to dpoae_run) ---

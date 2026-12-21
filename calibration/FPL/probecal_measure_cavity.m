@@ -181,11 +181,7 @@ for d = 1:n_drv
             'Driver %d: length %.2f cm vs nominal %.2f cm (%+.0f%%). Wrong tube or poor seal?', ...
             drv, res.length_mm(d), res.nominal_length_mm, res.length_err_pct(d));
     end
-    if res.snr_db(d) < params.min_snr_db
-        res.flags{end+1} = sprintf( ...
-            'Driver %d: median SNR %.1f dB in %g-%g kHz, below %g dB.', ...
-            drv, res.snr_db(d), params.f_err_khz(1), params.f_err_khz(2), params.min_snr_db);
-    end
+    
     if any(~isfinite(res.H(:, d)))
         res.flags{end+1} = sprintf('Driver %d: response contains NaN or Inf.', drv);
     end

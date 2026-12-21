@@ -1,13 +1,9 @@
 function [pa, gain_db] = mic_volts_to_pa(v, cfg, mic_dial)
 % MIC_VOLTS_TO_PA  Convert probe-mic volts at the RZ6 input to pascals.
 %
-% The one place the mic gain convention is applied. Every measure that
-% converts mic voltage to pressure (probe cal, DPOAE, SFOAE, MEMR) should
-% call this rather than repeating the arithmetic.
-%
 % Inputs:
 %   v        - mic voltage at the RZ6 input, any size
-%   cfg      - struct from config_load (schema 2)
+%   cfg      - struct from config_load 
 %   mic_dial - amp dial setting for this run (dial 1 = x1, dial 10 = x10)
 %
 % Outputs:

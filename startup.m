@@ -9,7 +9,6 @@ addpath(fullfile(rootDir, 'calibration'));
 addpath(fullfile(rootDir, 'gui')); 
 
 addpath(fullfile(rootDir, 'calibration', 'FPL')); 
-addpath(fullfile(rootDir, 'measures', 'transducer_check'));
 addpath(fullfile(rootDir, 'measures', 'abr'));
 addpath(fullfile(rootDir, 'measures', 'dpoae'));
 addpath(fullfile(rootDir, 'measures', 'ear_cal'));

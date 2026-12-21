@@ -6,10 +6,10 @@ function metadata = abr_run(params, save_dir, metadata, tdt, cal_ctx, callbacks)
 %   save_dir  - full path to session folder
 %   metadata  - session metadata struct
 %   tdt       - TDT hardware struct from tdt_init, or [] for stub mode
-%   cal_ctx   - calibration context struct for cal_apply_stimulus:
-%                 .transducer_cal, .ear_cal, .fpl_cal  (any may be [])
-%               A bare transducer cal struct is accepted for backwards
-%               compatibility and wrapped automatically.
+%   cal_ctx   - calibration context struct for cal_apply_stimulus, or [].
+%                 .ear_cal   from earcal_context (optional). If FPL/SPL or
+%                            the correction filter needs it and it is
+%                            missing, abr_run looks it up itself.
 %   callbacks - struct of function handles for real-time GUI updates:
 %                 .update_status(msg)
 %                 .update_waveform(t, avg_combined, avg_pos, avg_neg)
@@ -47,10 +47,12 @@ if stub_mode
         'TDT handle is empty — running in stub mode with fake data.');
 end
 
-% Accept a bare transducer cal struct as well as a context struct
-if ~isempty(cal_ctx) && ~isfield(cal_ctx, 'transducer_cal') && ...
-        ~isfield(cal_ctx, 'ear_cal') && ~isfield(cal_ctx, 'fpl_cal')
-    cal_ctx = struct('transducer_cal', cal_ctx);
+% Transducer cal is retired. Refuse it rather than ignore it, so a stale
+% caller is found now instead of running with a cal it thinks is applied.
+if ~isempty(cal_ctx) && (~isstruct(cal_ctx) || isfield(cal_ctx, 'transducer_cal'))
+    error('abr_run:transducerCalRetired', ...
+        ['cal_ctx must be a struct with an optional .ear_cal field. ' ...
+         'Transducer cal is no longer used; update the caller.']);
 end
 
 %% --- Config, delays, time reference ---

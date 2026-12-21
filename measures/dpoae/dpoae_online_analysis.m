@@ -13,10 +13,15 @@ function [result, done] = dpoae_online_analysis(trials_so_far, stim_info, params
 %                     .freq_f2       [1 x npoints] F2 frequencies (Hz)
 %                     .freq_f1       [1 x npoints] F1 frequencies (Hz)
 %                     .freq_dp       [1 x npoints] DP frequencies (Hz)
-%                     .dp_amp_dB     [1 x npoints] DP amplitude (dB SPL)
-%                     .noise_amp_dB  [1 x npoints] noise floor (dB SPL)
-%                     .f1_amp_dB     [1 x npoints] F1 amplitude (dB SPL)
-%                     .f2_amp_dB     [1 x npoints] F2 amplitude (dB SPL)
+%                     .dp_amp_dB     [1 x npoints] DP amplitude
+%                     .noise_amp_dB  [1 x npoints] noise floor
+%                     .f1_amp_dB     [1 x npoints] F1 amplitude
+%                     .f2_amp_dB     [1 x npoints] F2 amplitude
+%                     .level_ref     'dB re 20 uPa RMS' for all four
+%                                    (the fitted amplitude is a peak;
+%                                    divided by sqrt(2) to match the
+%                                    RMS convention of the requested
+%                                    FPL/SPL)
 %                     .SNR           [1 x npoints] SNR (dB)
 %                     .n_trials      scalar
 %   done          - logical, true if auto-stop criterion met (or auto-stop off)
@@ -55,21 +60,28 @@ end
 freq_f1 = freq_f2 ./ params.ratio;
 freq_dp = 2 .* freq_f1 - freq_f2;
 
+%% --- Analysis windows (the same for every trial, so built once) ---
+
+wins   = cell(1, npoints);
+tapers = cell(1, npoints);
+narrow = cell(1, npoints);
+for k = 1:npoints
+    wins{k}   = find(t > (t_freq(k) - windowdur/2) & t < (t_freq(k) + windowdur/2));
+    tapers{k} = hanning(numel(wins{k}))';
+    narrow{k} = find(t > (t_freq(k) - windowdur * 0.1) & t < (t_freq(k) + windowdur * 0.1));
+end
+
 %% --- Artifact rejection across trials ---
 
 coeffs_ar = zeros(n_trials, npoints, 2);
 
-for trial_idx = 1:n_trials
-    epoch = trials_so_far(trial_idx, :);
-    for k = 1:npoints
-        win    = find(t > (t_freq(k) - windowdur/2) & ...
-                      t < (t_freq(k) + windowdur/2));
-        taper  = hanning(numel(win))';
-        model  = [cos(phi_dp_inst(win)) .* taper;
-                 -sin(phi_dp_inst(win)) .* taper];
-        resp   = epoch(win) .* taper;
-        coeffs_ar(trial_idx, k, :) = model' \ resp';
-    end
+for k = 1:npoints
+    win    = wins{k};
+    taper  = tapers{k};
+    model  = [cos(phi_dp_inst(win)) .* taper;
+             -sin(phi_dp_inst(win)) .* taper];
+    resp   = trials_so_far(:, win) .* taper;          % n_trials x n_win
+    coeffs_ar(:, k, :) = reshape((model' \ resp')', n_trials, 1, 2);
 end
 
 oae_ar        = abs(complex(coeffs_ar(:,:,1), coeffs_ar(:,:,2)));
@@ -81,9 +93,7 @@ trials_clean = trials_so_far;
 for trial_idx = 1:n_trials
     for k = 1:npoints
         if oae_ar(trial_idx, k) > median_oae_ar(1,k) + 3 * std_oae_ar(1,k)
-            win = find(t > (t_freq(k) - windowdur * 0.1) & ...
-                       t < (t_freq(k) + windowdur * 0.1));
-            trials_clean(trial_idx, win) = NaN;
+            trials_clean(trial_idx, narrow{k}) = NaN;
         end
     end
 end
@@ -97,9 +107,8 @@ coeffs         = zeros(npoints, 6);
 coeffs_noise   = zeros(npoints, n_nf * 2);
 
 for k = 1:npoints
-    win   = find(t > (t_freq(k) - windowdur/2) & ...
-                 t < (t_freq(k) + windowdur/2));
-    taper = hanning(numel(win))';
+    win   = wins{k};
+    taper = tapers{k};
     resp  = DPOAE(win) .* taper;
 
     % DP model
@@ -141,12 +150,15 @@ for nf = 1:n_nf
 end
 noise_complex = mean(noise_pairs, 2);
 
-%% --- Convert to dB SPL ---
+%% --- Convert to dB re 20 uPa RMS ---
+% The fits give peak amplitudes in volts; /sqrt(2) makes them RMS, the
+% convention of the requested FPL/SPL levels.
 
-dp_amp_dB    = db(abs(oae_complex)  .* VtoSPL);
-noise_amp_dB = db(noise_complex     .* VtoSPL);
-f1_amp_dB    = db(abs(f1_complex)   .* VtoSPL);
-f2_amp_dB    = db(abs(f2_complex)   .* VtoSPL);
+toDb = @(a) 20 * log10(a .* VtoSPL ./ sqrt(2));
+dp_amp_dB    = toDb(abs(oae_complex));
+noise_amp_dB = toDb(noise_complex);
+f1_amp_dB    = toDb(abs(f1_complex));
+f2_amp_dB    = toDb(abs(f2_complex));
 SNR          = dp_amp_dB - noise_amp_dB;
 
 %% --- Auto-stop criterion ---
@@ -162,10 +174,15 @@ if params.auto_stop
     SNR_band = zeros(length(centerFreqs), 1);
     for z = 1:length(centerFreqs)
         band        = find(freq_f2 >= bandEdges(z) & freq_f2 < bandEdges(z+1));
-        SNR_band(z) = mean(SNR(band));
+        if isempty(band)
+            SNR_band(z) = NaN;              % band outside this sweep
+        else
+            SNR_band(z) = mean(SNR(band));
+        end
     end
+    SNR_band = SNR_band(~isnan(SNR_band));
 
-    if n_trials >= params.minTrials && ...
+    if n_trials >= params.minTrials && ~isempty(SNR_band) && ...
        all(SNR_band >= params.SNRcriterion)
         done = true;
     elseif n_trials >= params.maxTrials
@@ -189,5 +206,7 @@ result.f1_amp_dB    = f1_amp_dB(:)';
 result.f2_amp_dB    = f2_amp_dB(:)';
 result.SNR          = SNR(:)';
 result.n_trials     = n_trials;
+result.stim_type    = 'swept';
+result.level_ref    = 'dB re 20 uPa RMS';
 
-end
+end

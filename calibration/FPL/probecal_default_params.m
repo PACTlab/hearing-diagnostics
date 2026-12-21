@@ -6,7 +6,7 @@ params.stub_mode = false; % true to run w/o tdt
 % Equipment settings: 
 params.CavTemp_C = 22; 
 params.CavDiam_cm = 0.8; % cm 
-params.cav_lengths_mm = [83, 54.3, 40, 25.6, 18.5]+5.7;
+params.cav_lengths_mm = [83, 54.3, 40, 25.6, 18.5]+5.7; % 5.7 should be roughly the extra bit in the coupler
 params.drivers = [1, 2]; 
 params.atten_db = 20; % MEMR click should match this
 % pick whatever has good SNR but it does not distort
@@ -15,7 +15,7 @@ params.mic_gain_dial = 10;
 % for the stimulus (click)
 params.nsampsclick = 1; 
 params.initbuff = 2; 
-params.electricAcousticPolarity = -1; 
+params.electricAcousticPolarity = -1; % is this used in the original code? SH 12/20/26
 params.BufferSize = 2048;
 params.n_averages = 256;
 params.n_throwaway = 4;

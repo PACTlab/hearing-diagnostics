@@ -12,7 +12,7 @@ end
 %% --- Figure ---
 fig = uifigure(...
     'Name',            'Precision Audiology and Clinical Translation Lab', ...
-    'Position',        [50 550 1100 280], ...
+    'Position',        [50 750 1100 280], ...
     'Resize',          'on', ...
     'CloseRequestFcn', @(~,~) onClose());
 
@@ -115,9 +115,8 @@ div2.Layout.Row    = 1;
 div2.Layout.Column = 7;
 
 % Calibration buttons
-earCalBtn = makeMeasureBtn(btnGrid, 'Ear Cal',    8,  true,  @(~,~) launchMeasure('Ear Cal',    @earcal_gui));
-txdBtn    = makeMeasureBtn(btnGrid, 'Transducer', 9,  true,  @(~,~) launchMeasure('Transducer', @transducer_check_gui));
-fplBtn    = makeMeasureBtn(btnGrid, 'FPL',        10, true, @(~,~) launchMeasure('FPL Cal', @probecal_gui));
+earCalBtn = makeMeasureBtn(btnGrid, 'Ear Cal',    9,  true,  @(~,~) launchMeasure('Ear Cal',    @earcal_gui));
+fplBtn    = makeMeasureBtn(btnGrid, 'FPL',        8, true, @(~,~) launchMeasure('Probe Cal', @probecal_gui));
  
 
 %% ================================================================
@@ -194,10 +193,7 @@ end
         if ~isempty(open_windows)
             existing = open_windows(1);
             open_label = getappdata(existing, 'HearingMeasureLabel');
- 
-            % Same measure: just bring it forward, no interruption.
-            % Different measure: say so, because raising an ABR window
-            % after a DPOAE click would look like a bug.
+            
             if ~strcmp(open_label, label)
                 uialert(fig, sprintf( ...
                     ['%s is already open. Only one measure can run at a ' ...

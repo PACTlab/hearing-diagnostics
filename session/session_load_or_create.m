@@ -32,6 +32,9 @@ switch choice
     case 'Dummy'
         [save_dir, metadata] = session_dummy();
 
+    case 'FPL'
+        probecal_gui(); 
+
     otherwise
         % Cancelled
         return
@@ -44,15 +47,16 @@ end
 %% ================================================================
 
 function choice = session_launch_dialog()
-% Small dialog with three buttons
+% Build the question asking gui with choice for different data collection
+% folders or calibration options. 
 
 dlg = uifigure(...
     'Name',     'Start', ...
-    'Position', [560 440 300 170], ...
+    'Position', [560 440 300 200], ...
     'Resize',   'off');
 
 grid = uigridlayout(dlg, [2 1]);
-grid.RowHeight   = {30, 100};
+grid.RowHeight   = {30, 130};
 grid.Padding     = [20 16 20 16];
 grid.RowSpacing  = 8;
 
@@ -64,10 +68,10 @@ titleLbl = uilabel(grid, ...
 titleLbl.Layout.Row    = 1;
 titleLbl.Layout.Column = 1;
 
-btnGrid1 = uigridlayout(grid, [2 2]);
+btnGrid1 = uigridlayout(grid, [3 2]);
 btnGrid1.Layout.Row    = 2;
 btnGrid1.Layout.Column = 1;
-btnGrid1.RowHeight = {'1x', '1x'}; 
+btnGrid1.RowHeight = {'2x', '2x', '1x'}; 
 btnGrid1.ColumnWidth   = {'1x', '1x'};
 btnGrid1.Padding       = [0 0 0 0];
 btnGrid1.ColumnSpacing = 8;
@@ -124,6 +128,15 @@ dummyBtn = uibutton(btnGrid1, ...
     'ButtonPushedFcn', @(~,~) selectChoice('Dummy'));
 dummyBtn.Layout.Row    = 2;
 dummyBtn.Layout.Column = 2;
+
+fplBtn = uibutton(btnGrid1, ...
+    'Text',            sprintf('FPL Probe Calib'), ...
+    'BackgroundColor', [255,190,106]./255, ...
+    'FontColor',       [0.1200    0.0400    0.0700], ...    
+    'FontSize',        14, ...
+    'ButtonPushedFcn', @(~,~) selectChoice('FPL'));
+fplBtn.Layout.Row    = 3;
+fplBtn.Layout.Column = [1 2];
 
 choice    = '';
 cancelled = false;

@@ -14,6 +14,7 @@ switch lower(params.stim_type)
         [base_stim1, base_stim2, t] = make_discrete_dp(params, fs);
         stim_info.f2_hz     = params.f2_hz;
         stim_info.f1_hz     = params.f2_hz ./ params.ratio;
+        stim_info.t         = t;          % seconds, for the analysis
     case 'swept'
         [base_stim1, base_stim2, t, phi1_inst, phi2_inst] = make_swept_dp(params, fs);
         stim_info.phi1_inst = phi1_inst;
