@@ -5,9 +5,6 @@ function efr_gui(save_dir, metadata)
 if nargin < 2; metadata = []; end
 if nargin < 1; save_dir = ''; end
 
-%% --- To Do --
-% fix getting Gui params
-
 %% --- Session ---
 % Lets you create (or reload) the session file to save everything to
 % Reads from launcher if used to get to abr_gui()
@@ -16,28 +13,8 @@ if isempty(save_dir)
     if isempty(save_dir); return; end
 end
 
-
-%% --- Load General Config Info ---
+%% --- Load the General Config --- 
 cfg = config_load();
-
-%% --- Connect with TDT
-tdt = tdt_init(cfg, 'ephys'); 
-%tdt = []; 
-
-%% --- Load Calibration --- 
-% Load transducer cal if configured
-transducer_cal = [];
-if ~isempty(cfg.calibration.active_transducer_file)
-    try
-        transducer_cal = cal_load_transducer(cfg.calibration.active_transducer_file);
-    catch e
-        warning('efr_gui:calLoadFailed', ...
-            'Could not load transducer cal: %s', e.message);
-    end
-end
-
-% Ear cal starts empty — loaded later if run
-ear_cal = [];
 
 %% --- Default params ---
 % if lab_default project, use the params in this folder, otherwise, use the
@@ -45,11 +22,29 @@ ear_cal = [];
 % lab_defaults.
 params = project_load_defaults('efr', metadata.project);
 
+default_levels_str = strjoin(arrayfun(@num2str, params.levels_dbspl, ...
+    'UniformOutput', false), ', ');
+
+%% --- Connect with TDT
+
+if params.stub_mode
+    tdt = [];
+    fprintf('params.stub_mode is true — skipping TDT connection.\n');
+else
+    tdt = tdt_init(cfg, 'ephys');
+end
+
+%% --- Load calibration ---
+
+% Ear cal starts empty — loaded later if run
+ear_cal = [];
+
 %% --- State ---
 
 state.running  = false;
 state.stop_req = false;
 state.stub_mode = isempty(tdt); 
+state.t_shift_ms = 0;   % display axis = t_ms - t_shift_ms (set by abr_run)
 prevAxes       = {};
 
 % Show stub mode warning in status bar if active
@@ -57,12 +52,11 @@ if state.stub_mode
     fprintf('EFR GUI running in stub mode — no hardware connected.\n');
 end
 
-
 %% --- Main figure ---
 
 fig = uifigure(...
     'Name',            sprintf('EFR — %s', metadata.subject_id), ...
-    'Position',        [50 50 1200 750], ...
+    'Position',        [50 225 1200 750], ...
     'CloseRequestFcn', @(~,~) onCloseRequest());
 
 %% ================================================================
@@ -104,60 +98,63 @@ statusLbl.Layout.Row    = 1;
 statusLbl.Layout.Column = 1;
 
 % Subject info chips — read from metadata
-makeInfoChip(subGrid, 'Subject',  metadata.subject_id, 2);
-makeInfoChip(subGrid, 'Species',  metadata.species,    3);
-makeInfoChip(subGrid, 'Operator', metadata.operator,   4);
-makeInfoChip(subGrid, 'Date',     metadata.date,       5);
+gui_makeInfoChip(subGrid, 'Subject',  metadata.subject_id, 2);
+gui_makeInfoChip(subGrid, 'Species',  metadata.species,    3);
+gui_makeInfoChip(subGrid, 'Operator', metadata.operator,   4);
+gui_makeInfoChip(subGrid, 'Date',     metadata.date,       5);
+
 
 % Divider
 divLbl = uilabel(subGrid, 'Text', '|', 'FontColor', [0.8 0.8 0.8]);
 divLbl.Layout.Row    = 1;
 divLbl.Layout.Column = 6;
 
-% Cal status badges
-calBadge = gui_cal_badge('Transducer', transducer_cal); 
-transducerCalLbl = uilabel(subGrid, ...
-    'Text',                calBadgeText('Transducer', transducer_cal), ...
+calBadge = gui_cal_badge('Ear Cal', ear_cal); 
+earCalLbl = uilabel(subGrid, ...
+    'Text',                calBadge.text, ...
     'FontSize',            11, ...
     'HorizontalAlignment', 'center', ...
     'BackgroundColor',     calBadge.badgeColor, ...
-    'FontColor',           calBadge.fontColor) ;
-transducerCalLbl.Layout.Row    = 1;
-transducerCalLbl.Layout.Column = 7;
-
-earCalLbl = uilabel(subGrid, ...
-    'Text',                calBadgeText('Ear cal', ear_cal), ...
-    'FontSize',            11, ...
-    'HorizontalAlignment', 'center', ...
-    'BackgroundColor',     calBadgeColor(ear_cal), ...
-    'FontColor',           calBadgeFontColor(ear_cal));
+    'FontColor',           calBadge.fontColor);
 earCalLbl.Layout.Row    = 1;
-earCalLbl.Layout.Column = 8;
+earCalLbl.Layout.Column = 7;
+
+earCalBtn = uibutton(subGrid, 'Text', 'New Ear Cal', ...
+    'ButtonPushedFcn', @(~,~) onEarCal());
+earCalBtn.Layout.Row    = 1;
+earCalBtn.Layout.Column = 8;
+
+% Divider
+divLbl2 = uilabel(subGrid, 'Text', '|', 'FontColor', [0.8 0.8 0.8]);
+divLbl2.Layout.Row    = 1;
+divLbl2.Layout.Column = 9;
+
+if state.stub_mode
+    stubLbl = uilabel(subGrid, ...
+        'Text',                '⚠ STUB MODE', ...
+        'FontSize',            11, ...
+        'FontWeight',          'bold', ...
+        'HorizontalAlignment', 'center', ...
+        'BackgroundColor',     [0.85 0.20 0.10], ... yellow % [1.0 0.75 0.00]
+        'FontColor',           [1.0 1.0 1.0]);    %  white [0.15 0.10 0.00],
+    stubLbl.Layout.Row    = 1;
+    stubLbl.Layout.Column = 10;
+end
 
 % Buttons
-btnGrid = uigridlayout(subGrid, [1 3]);
+btnGrid = uigridlayout(subGrid, [1 2]);
 btnGrid.Layout.Row      = 1;
-btnGrid.Layout.Column   = 10;
-btnGrid.ColumnWidth     = {'1x', '1x', '1x'};
+btnGrid.Layout.Column   = 11;
+btnGrid.ColumnWidth     = {'1x', '2x'};
 btnGrid.Padding         = [0 4 0 4];
 btnGrid.ColumnSpacing   = 6;
 btnGrid.BackgroundColor = 'w';
 
-earCalBtn = uibutton(btnGrid, 'Text', 'Ear cal', ...
-    'ButtonPushedFcn', @(~,~) onEarCal());
-earCalBtn.Layout.Row    = 1;
-earCalBtn.Layout.Column = 1;
-
-settingsBtn = uibutton(btnGrid, 'Text', 'Settings', ...
-    'ButtonPushedFcn', @(~,~) onSettings());
-settingsBtn.Layout.Row    = 1;
-settingsBtn.Layout.Column = 2;
-
-quitBtn = uibutton(btnGrid, 'Text', 'Quit EFR', ...
+quitBtn = uibutton(btnGrid, 'Text', 'Quit ABR', ...
     'FontColor',       [0.8 0.1 0.1], ...
     'ButtonPushedFcn', @(~,~) onCloseRequest());
 quitBtn.Layout.Row    = 1;
-quitBtn.Layout.Column = 3;
+quitBtn.Layout.Column = 2;
 
 %% ================================================================
 %  ROW 2 — Control panel
@@ -178,18 +175,16 @@ ctrlGrid.ColumnSpacing   = 8;
 ctrlGrid.BackgroundColor = 'w';
 
 % Parameter fields
-stimTypeDrop = makeField(ctrlGrid, 'Stimulus Type',              1, 1,  'drop', {'WAV','SAM','RAM'});
-stimFile    = makeField(ctrlGrid, 'Wav File', 1, 2, 'drop', {params.wav_file}); 
-%freqField    = makeField(ctrlGrid, 'Frequency (Hz)',        1, 2,  'edit', num2str(params.carrier_frequency_hz));
-earDrop      = makeField(ctrlGrid, 'Ear',                  1, 3,  'drop', {'Right','Left'});
-polarityDrop = makeField(ctrlGrid, 'Polarity',             1, 4,  'drop', {'Alt','Cond','Rare'});
-levelsField  = makeField(ctrlGrid, 'Level series (dB SPL)',1, 5,  'edit', ...
+stimTypeDrop = gui_makeField(ctrlGrid, 'Stimulus Type',              1, 1,  'drop', {'WAV','SAM','RAM'});
+stimFile    = gui_makeField(ctrlGrid, 'Wav File', 1, 2, 'drop', {params.wav_file}); 
+earDrop      = gui_makeField(ctrlGrid, 'Ear',                  1, 3,  'drop', {'Right','Left'});
+polarityDrop = gui_makeField(ctrlGrid, 'Polarity',             1, 4,  'drop', {'Alt','Cond','Rare'});
+levelsField  = gui_makeField(ctrlGrid, 'Level series (dB SPL)',1, 5,  'edit', ...
     strjoin(arrayfun(@num2str, params.levels_dbspl, 'UniformOutput', false), ', '));
-repsField    = makeField(ctrlGrid, 'Reps (per pol)',       1, 6,  'edit', num2str(params.n_reps));
-%rateField    = makeField(ctrlGrid, 'ISI (Hz)',            1, 7,  'edit', num2str(params.isi_ms));
-%durField     = makeField(ctrlGrid, 'Dur (cyc)',             1, 8,  'edit', num2str(params.duration_cyc));
-%riseField    = makeField(ctrlGrid, 'Rise (cyc)',            1, 9,  'edit', num2str(params.rise_fall_cyc));
-earCalDrop   = makeField(ctrlGrid, 'Ear cal',              1, 10, 'drop', {'Session','None','File...'});
+repsField    = gui_makeField(ctrlGrid, 'Reps (per pol)',       1, 6,  'edit', num2str(params.n_reps));
+calTypeDrop  = gui_makeField(ctrlGrid, 'Level units',          1, 7, 'drop', {'Atten','FPL','SPL','None','Allstop'});
+calTypeDrop.Value = calTypeItem(params.cal_type);
+earCalDrop   = gui_makeField(ctrlGrid, 'Ear cal',              1, 8, 'drop', {'Session','None','File...'});
 
 runBtn = uibutton(ctrlGrid, ...
     'Text',            '▶  Run', ...
@@ -238,6 +233,9 @@ plotGrid.ColumnSpacing = 6;
 plotGrid.Padding       = [0 0 0 0];
 
 %% --- Left col: Current Waveform ---
+colors.combined = [0.35 0.10 0.40];   % eggplant
+colors.positive = [0.10 0.15 0.45];   % navy blue
+colors.negative = [0.55 0.05 0.10];   % deep red
 
 leftGrid = uigridlayout(plotGrid, [2 2]);
 leftGrid.Layout.Row    = 1;
@@ -270,8 +268,8 @@ xlabel(waveAx, 'Time (ms)');
 ylabel(waveAx, 'Amplitude (µV)');
 hold(waveAx, 'on');
 
-avgLine  = plot(waveAx, NaN, NaN, ...
-    'Color', [0.11 0.62 0.46], 'LineWidth', 1.8);
+avgLine     = plot(waveAx, NaN, NaN, 'LineWidth', 1.8);   % primary line
+avgLine_neg = plot(waveAx, NaN, NaN, 'LineWidth', 1.4);   % negative polarity line
 
 % Noise panel
 noisePanel = uipanel(leftGrid, ...
@@ -294,9 +292,9 @@ noiseLbl = uilabel(noiseGrid, ...
 noiseLbl.Layout.Row    = 1;
 noiseLbl.Layout.Column = 1;
 
-makeNoiseChip(noiseGrid, 'Rejected',        '0',   2);
-makeNoiseChip(noiseGrid, 'Threshold (µV)',  '—',   3);
-makeNoiseChip(noiseGrid, 'Artifact reject', 'Off', 4);
+gui_makeNoiseChip(noiseGrid, 'Rejected',        '0',   2);
+gui_makeNoiseChip(noiseGrid, 'Threshold (µV)',  '—',   3);
+gui_makeNoiseChip(noiseGrid, 'Artifact reject', 'Off', 4);
 
 % Visualization Parameters
 vizPanel = uipanel(leftGrid, ...
@@ -314,15 +312,17 @@ vizGrid.ColumnSpacing   = 50;
 vizGrid.BackgroundColor = 'w';
 
 % TODO: wire viz panel fields to update display
-viz_startField    = makeField(vizGrid, 'Start (ms)',       1, 1, 'edit', num2str(params.viz_window_ms(1)));
-viz_endField      = makeField(vizGrid, 'End (ms)',         1, 2, 'edit', num2str(params.viz_window_ms(2)));
-viz_scaleField    = makeField(vizGrid, 'Y scale (µV)',     2, 1, 'edit', num2str(params.amplitude_window_uV(2)));
-viz_polarityDrop  = makeField(vizGrid, 'Polarity display', 2, 2, 'drop', {'Combined', 'Separated', 'Positive only', 'Negative only'});
+viz_startField    = gui_makeField(vizGrid, 'Start (ms)',       1, 1, 'edit', num2str(params.viz_window_ms(1)));
+viz_endField      = gui_makeField(vizGrid, 'End (ms)',         1, 2, 'edit', num2str(params.viz_window_ms(2)));
+viz_scaleField    = gui_makeField(vizGrid, 'Y scale (µV)',     2, 1, 'edit', num2str(params.amplitude_window_uV(2)));
+viz_polarityDrop  = gui_makeField(vizGrid, 'Polarity display', 2, 2, 'drop', {'Combined', 'Separated', 'Positive only', 'Negative only'});
 
 viz_startField.ValueChangedFcn   = @(~,~) updateVizWindow();
 viz_endField.ValueChangedFcn     = @(~,~) updateVizWindow();
 viz_scaleField.ValueChangedFcn   = @(~,~) updateVizScale();
 viz_polarityDrop.ValueChangedFcn = @(~,~) updateVizPolarity();
+
+%% --- Right col: previous waveforms ---
 
 %% --- Right col: previous waveforms ---
 
@@ -399,14 +399,10 @@ xlabel(prevAx, 'Time (ms)');
         uialert(fig, 'Ear cal not yet implemented.', 'Coming soon');
     end
 
-    function onSettings()
-        uialert(fig, 'Settings not yet implemented.', 'Coming soon');
-    end
-
     function onCloseRequest()
         sel = uiconfirm(fig, ...
-            'End this session and close ABR?', ...
-            'Quit ABR', ...
+            'End this session and close EFR?', ...
+            'Quit EFR', ...
             'Options',       {'Quit', 'Cancel'}, ...
             'DefaultOption', 2, ...
             'CancelOption',  2);
@@ -561,3 +557,14 @@ xlabel(prevAx, 'Time (ms)');
 
 end   % efr_gui
 
+%% Local Functions
+function item = calTypeItem(cal_type)
+% Dropdown entry for a cal_type from the params.
+switch lower(cal_type)
+    case 'fpl';     item = 'FPL';
+    case 'spl';     item = 'SPL';
+    case 'none';    item = 'None';
+    case 'allstop'; item = 'Allstop';
+    otherwise;      item = 'Atten';
+end
+end

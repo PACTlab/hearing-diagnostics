@@ -82,8 +82,8 @@ subjectPanel = uipanel(mainGrid, ...
 subjectPanel.Layout.Row    = 1;
 subjectPanel.Layout.Column = 1;
 
-subGrid = uigridlayout(subjectPanel, [1 10]);
-subGrid.ColumnWidth     = {80, 100, 100, 100, 100, 8, 200, 75, 110, '1x'};
+subGrid = uigridlayout(subjectPanel, [1 11]);
+subGrid.ColumnWidth     = {80, 100, 100, 100, 100, 8, 200, 90, 8, 110, '1x'};
 subGrid.Padding         = [10 6 10 6];
 subGrid.ColumnSpacing   = 12;
 subGrid.BackgroundColor = 'w';
@@ -123,6 +123,11 @@ earCalBtn = uibutton(subGrid, 'Text', 'New Ear Cal', ...
 earCalBtn.Layout.Row    = 1;
 earCalBtn.Layout.Column = 8;
 
+% Divider
+divLbl2 = uilabel(subGrid, 'Text', '|', 'FontColor', [0.8 0.8 0.8]);
+divLbl2.Layout.Row    = 1;
+divLbl2.Layout.Column = 9;
+
 if state.stub_mode
     stubLbl = uilabel(subGrid, ...
         'Text',                '⚠ STUB MODE', ...
@@ -132,13 +137,13 @@ if state.stub_mode
         'BackgroundColor',     [0.85 0.20 0.10], ... yellow % [1.0 0.75 0.00]
         'FontColor',           [1.0 1.0 1.0]);    %  white [0.15 0.10 0.00],
     stubLbl.Layout.Row    = 1;
-    stubLbl.Layout.Column = 9;
+    stubLbl.Layout.Column = 10;
 end
 
 % Buttons
 btnGrid = uigridlayout(subGrid, [1 2]);
 btnGrid.Layout.Row      = 1;
-btnGrid.Layout.Column   = 10;
+btnGrid.Layout.Column   = 11;
 btnGrid.ColumnWidth     = {'1x', '2x'};
 btnGrid.Padding         = [0 4 0 4];
 btnGrid.ColumnSpacing   = 6;
@@ -148,7 +153,7 @@ quitBtn = uibutton(btnGrid, 'Text', 'Quit ABR', ...
     'FontColor',       [0.8 0.1 0.1], ...
     'ButtonPushedFcn', @(~,~) onCloseRequest());
 quitBtn.Layout.Row    = 1;
-quitBtn.Layout.Column = 3;
+quitBtn.Layout.Column = 2;
 
 %% ================================================================
 %  ROW 2 — Control panel

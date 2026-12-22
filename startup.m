@@ -11,6 +11,7 @@ addpath(fullfile(rootDir, 'gui'));
 addpath(fullfile(rootDir, 'calibration', 'FPL')); 
 addpath(fullfile(rootDir, 'measures', 'abr'));
 addpath(fullfile(rootDir, 'measures', 'dpoae'));
+addpath(fullfile(rootDir, 'measures', 'sfoae')); 
 addpath(fullfile(rootDir, 'measures', 'ear_cal'));
 addpath(fullfile(rootDir, 'measures', 'efr')); 
 addpath(fullfile(rootDir, 'measures', 'memr')); 

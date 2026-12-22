@@ -23,8 +23,7 @@ cfg = config_load();
 params = project_load_defaults('dpoae', metadata.project);
 
 %% --- Connect with TDT
-% Stub mode only when asked for, as in abr_gui. A failed connection is an
-% error, not a quiet switch to fake data.
+
 if params.stub_mode
     tdt = [];
     fprintf('params.stub_mode is true — skipping TDT connection.\n');
@@ -51,7 +50,7 @@ end
 
 fig = uifigure(...
     'Name',            sprintf('DPOAE — %s', metadata.subject_id), ...
-    'Position',        [50 50 1200 750], ...
+    'Position',        [50 225 1200 750], ...
     'CloseRequestFcn', @(~,~) onCloseRequest());
 
 %% ================================================================
@@ -77,8 +76,8 @@ subjectPanel = uipanel(mainGrid, ...
 subjectPanel.Layout.Row    = 1;
 subjectPanel.Layout.Column = 1;
 
-subGrid = uigridlayout(subjectPanel, [1 10]);
-subGrid.ColumnWidth     = {80, 100, 100, 100, 100, 8, 110, 110, 110, '1x'};
+subGrid = uigridlayout(subjectPanel, [1 11]);
+subGrid.ColumnWidth     = {80, 100, 100, 100, 100, 8, 200, 90, 8, 110, '1x'};
 subGrid.Padding         = [10 6 10 6];
 subGrid.ColumnSpacing   = 12;
 subGrid.BackgroundColor = 'w';
@@ -93,25 +92,35 @@ statusLbl.Layout.Row    = 1;
 statusLbl.Layout.Column = 1;
 
 % Subject info chips — read from metadata
-makeInfoChip(subGrid, 'Subject',  metadata.subject_id, 2);
-makeInfoChip(subGrid, 'Species',  metadata.species,    3);
-makeInfoChip(subGrid, 'Operator', metadata.operator,   4);
-makeInfoChip(subGrid, 'Date',     metadata.date,       5);
+gui_makeInfoChip(subGrid, 'Subject',  metadata.subject_id, 2);
+gui_makeInfoChip(subGrid, 'Species',  metadata.species,    3);
+gui_makeInfoChip(subGrid, 'Operator', metadata.operator,   4);
+gui_makeInfoChip(subGrid, 'Date',     metadata.date,       5);
 
 % Divider
 divLbl = uilabel(subGrid, 'Text', '|', 'FontColor', [0.8 0.8 0.8]);
 divLbl.Layout.Row    = 1;
 divLbl.Layout.Column = 6;
 
-% Cal status badges
+calBadge = gui_cal_badge('Ear Cal', ear_cal); 
 earCalLbl = uilabel(subGrid, ...
-    'Text',                calBadgeText('Ear cal', ear_cal), ...
+    'Text',                calBadge.text, ...
     'FontSize',            11, ...
     'HorizontalAlignment', 'center', ...
-    'BackgroundColor',     calBadgeColor(ear_cal), ...
-    'FontColor',           calBadgeFontColor(ear_cal));
+    'BackgroundColor',     calBadge.badgeColor, ...
+    'FontColor',           calBadge.fontColor);
 earCalLbl.Layout.Row    = 1;
-earCalLbl.Layout.Column = [7,8];
+earCalLbl.Layout.Column = 7;
+
+earCalBtn = uibutton(subGrid, 'Text', 'New Ear Cal', ...
+    'ButtonPushedFcn', @(~,~) onEarCal());
+earCalBtn.Layout.Row    = 1;
+earCalBtn.Layout.Column = 8;
+
+% Divider
+divLbl2 = uilabel(subGrid, 'Text', '|', 'FontColor', [0.8 0.8 0.8]);
+divLbl2.Layout.Row    = 1;
+divLbl2.Layout.Column = 9;
 
 if state.stub_mode
     stubLbl = uilabel(subGrid, ...
@@ -122,33 +131,23 @@ if state.stub_mode
         'BackgroundColor',     [0.85 0.20 0.10], ... yellow % [1.0 0.75 0.00]
         'FontColor',           [1.0 1.0 1.0]);    %  white [0.15 0.10 0.00],
     stubLbl.Layout.Row    = 1;
-    stubLbl.Layout.Column = 9;
+    stubLbl.Layout.Column = 10;
 end
 
 % Buttons
-btnGrid = uigridlayout(subGrid, [1 3]);
+btnGrid = uigridlayout(subGrid, [1 2]);
 btnGrid.Layout.Row      = 1;
-btnGrid.Layout.Column   = 10;
-btnGrid.ColumnWidth     = {'1x', '1x', '1x'};
+btnGrid.Layout.Column   = 11;
+btnGrid.ColumnWidth     = {'1x', '2x'};
 btnGrid.Padding         = [0 4 0 4];
 btnGrid.ColumnSpacing   = 6;
 btnGrid.BackgroundColor = 'w';
-
-earCalBtn = uibutton(btnGrid, 'Text', 'Ear cal', ...
-    'ButtonPushedFcn', @(~,~) onEarCal());
-earCalBtn.Layout.Row    = 1;
-earCalBtn.Layout.Column = 1;
-
-settingsBtn = uibutton(btnGrid, 'Text', 'Settings', ...
-    'ButtonPushedFcn', @(~,~) onSettings());
-settingsBtn.Layout.Row    = 1;
-settingsBtn.Layout.Column = 2;
 
 quitBtn = uibutton(btnGrid, 'Text', 'Quit DPOAE', ...
     'FontColor',       [0.8 0.1 0.1], ...
     'ButtonPushedFcn', @(~,~) onCloseRequest());
 quitBtn.Layout.Row    = 1;
-quitBtn.Layout.Column = 3;
+quitBtn.Layout.Column = 2;
 
 %% ================================================================
 %  ROW 2 — Control panel
@@ -183,19 +182,26 @@ sweepType = makeField(ctrlGrid, 'Log/Linear Sweep', 1, 5, 'drop', {'Log', 'Linea
 sweepf2min = makeField(ctrlGrid, 'Min F2', 1, 7, 'edit', string(params.min_f2_hz), swept_color); 
 sweepf2max = makeField(ctrlGrid, 'Max F2', 1, 8, 'edit', string(params.max_f2_hz), swept_color); 
 sweepBuffDur = makeField(ctrlGrid, 'Buff Dur (ms)', 1, 9, 'edit', string(params.buffdur_ms), swept_color); 
-sweepCal = makeField(ctrlGrid, 'Sweep cal', 2, 6, 'drop', {'Filter', 'Amplitude'}, swept_color);
+sweepCal = makeField(ctrlGrid, 'Sweep cal', 1, 10, 'drop', {'Filter', 'Amplitude'}, swept_color);
 sweepCal.Value = sweepCalItem(params);
 disDuration = makeField(ctrlGrid, 'Duration (ms)', 2, 4, 'edit', string(params.duration_ms), discrete_color); 
-disF2list = makeField(ctrlGrid, 'F2 List', 2, 5, 'edit', mat2str(params.f2_hz), discrete_color); 
+disF2list = makeField(ctrlGrid, 'F2 List', 2, [5, 7], 'edit', mat2str(params.f2_hz), discrete_color); 
 levelf1 = makeField(ctrlGrid, 'F1 Level (dB)', 1, 2, 'edit', string(params.level_f1_dB)); 
 levelf2 = makeField(ctrlGrid, 'F2 Level (dB)', 2, 2, 'edit', string(params.level_f2_dB)); 
 
-autoStopCheck = uicheckbox(ctrlGrid, ...
+% Create a 3x3 grid inside the panel
+gl = uigridlayout(ctrlGrid, [3 3]);
+gl.RowHeight = {'1x', '1x', 'fit'};
+gl.ColumnWidth = {'1x', 'fit', '1x'};
+gl.Layout.Row = 2; 
+gl.Layout.Column = 3;
+
+autoStopCheck = uicheckbox(gl, ...
     'Text',     'Auto-stop', ...
     'Value',    params.auto_stop, ...
     'FontSize', 11);
-autoStopCheck.Layout.Row    = 2;
-autoStopCheck.Layout.Column = 3;
+autoStopCheck.Layout.Row    = 3;
+autoStopCheck.Layout.Column = 2;
 
 runBtn = uibutton(ctrlGrid, ...
     'Text',            '▶  Run', ...
@@ -222,7 +228,7 @@ statusBar = uilabel(ctrlGrid, ...
     'FontSize',  11, ...
     'FontColor', [0.4 0.4 0.4]);
 statusBar.Layout.Row    = 3;
-statusBar.Layout.Column = [1];
+statusBar.Layout.Column = 1;
 
 % Params file bar
 paramsBar = uilabel(ctrlGrid, ...
@@ -481,10 +487,6 @@ onStimTypeChanged();
         earCalLbl.Tooltip         = ecinfo.message;
     end
 
-    function onSettings()
-        uialert(fig, 'Settings not yet implemented.', 'Coming soon');
-    end
-
     function onCloseRequest()
         % TODO: restore before deployment
         % if state.running
@@ -628,24 +630,6 @@ end
 %  LOCAL FUNCTIONS
 %% ================================================================
 
-function makeInfoChip(parent, labelStr, valueStr, col)
-    p = uipanel(parent, 'BorderType', 'none', 'BackgroundColor', 'w');
-    p.Layout.Row    = 1;
-    p.Layout.Column = col;
-    g = uigridlayout(p, [2 1]);
-    g.RowHeight       = {'1x', '1x'};
-    g.Padding         = [0 2 0 2];
-    g.RowSpacing      = 0;
-    g.BackgroundColor = 'w';
-    lbl = uilabel(g, 'Text', labelStr, 'FontSize', 9, ...
-        'FontColor', [0.55 0.55 0.55]);
-    lbl.Layout.Row    = 1;
-    lbl.Layout.Column = 1;
-    val = uilabel(g, 'Text', valueStr, 'FontSize', 12, 'FontWeight', 'bold');
-    val.Layout.Row    = 2;
-    val.Layout.Column = 1;
-end
-
 function field = makeField(parent, labelStr, row, col, type, default, label_color)
 
     if nargin < 7; label_color = [0.45 0.45 0.45]; end
@@ -664,29 +648,6 @@ function field = makeField(parent, labelStr, row, col, type, default, label_colo
     lbl.Layout.Column = 1;
     lbl.FontColor = label_color;
     
-    switch type
-        case 'edit'
-            field = uieditfield(g, 'text', 'Value', default);
-        case 'drop'
-            field = uidropdown(g, 'Items', default);
-    end
-    field.Layout.Row    = 2;
-    field.Layout.Column = 1;
-end
-
-function field = makeStimField(parent, labelStr, row, col, type, default)
-    p = uipanel(parent, 'BorderType', 'none', 'BackgroundColor', 'w');
-    p.Layout.Row    = row;
-    p.Layout.Column = col;
-    g = uigridlayout(p, [2 1]);
-    g.RowHeight       = {'1x', '1x'};
-    g.Padding         = [0 0 0 0];
-    g.RowSpacing      = 2;
-    g.BackgroundColor = 'w';
-    lbl = uilabel(g, 'Text', labelStr, 'FontSize', 9, ...
-        'FontColor', [0.55 0.55 0.55]);
-    lbl.Layout.Row    = 1;
-    lbl.Layout.Column = 1;
     switch type
         case 'edit'
             field = uieditfield(g, 'text', 'Value', default);
@@ -721,22 +682,14 @@ function c = calBadgeFontColor(cal)
     end
 end
 
-function sig = baselineCorrect(sig, t)
-    pre_stim_idx = t < 0;
-    if any(pre_stim_idx) && ~all(sig(pre_stim_idx) == 0)
-        sig = sig - mean(sig(pre_stim_idx));
-    end
-end
-
 function s = onoff(tf)
     if tf; s = 'on'; else; s = 'off'; end
 end
 
 function item = sweepCalItem(params)
-% Dropdown entry for params.sweep_cal; older project defaults have none.
-if isfield(params, 'sweep_cal') && strcmpi(params.sweep_cal, 'amplitude')
-    item = 'Amplitude';
-else
-    item = 'Filter';
-end
+    if isfield(params, 'sweep_cal') && strcmpi(params.sweep_cal, 'amplitude')
+        item = 'Amplitude';
+    else
+        item = 'Filter';
+    end
 end

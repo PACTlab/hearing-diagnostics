@@ -3,7 +3,10 @@ function params = efr_default_params()
 % Edit values here to change lab defaults.
 % Do not add/remove fields without updating abr_make_stimulus and abr_run.
 
+params.stub_mode = true; 
 params.measure_type       = 'EFR';
+
+cfg = config_load();
 
 % Ear 
 params.ear = 'right'; 
@@ -13,8 +16,9 @@ params.stim_type          = 'wav';   % 'wav', 'SAM', 'RAM'
 
 % Calibration Type (stimulus) 
 params.cal_type = 'SPL'; 
-params.apply_ear_cal = true; 
+params.apply_ear_cal = false; 
 params.ear_cal_file = ''; 
+params.cal_driver = []; 
 
 % Modulated tone/noise parameters (ignored if wav file)
 params.carrier_frequency_hz = 1000;
@@ -39,11 +43,12 @@ params.n_reps          = 512;           % per polarity per level
 
 % Acquisition
 params.rec_window_ms     = [0 1300];          % window in ms that is saved
-params.fs               = 48828.125;     % TDT standard
+params.fs               = cfg.hardware.fs_playback_hz;     % TDT standard
 
 % Recording
 params.n_channels         = 1;            % 1 = ABR only, 2 = ABR + ECochG
-params.gain               = 10000;        % electrode to AD gain
+params.electrode_gain          = cfg.hardware.electrode_gain;
+params.electrode_gain_applied  = 'circuit';   % 'circuit' | 'software' | 'none'
 params.stim_delay_ms      = 1;           % put the stim a little bit in from the beginning
 
 % Artifact rejection — placeholder
@@ -54,3 +59,5 @@ params.artifact_thresh_uv  = 100;         % volts at electrode, ignored if above
 params.memory_reps        = 0;            % 0 = cumulative average, N = sliding window
 params.viz_window_ms    = [0 1300];          % window for visualization
 params.amplitude_window_uV = [-2 2]; 
+params.viz_polarity = 'Separated';
+params.latency_ref = 'acoustic';

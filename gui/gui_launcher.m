@@ -12,12 +12,12 @@ end
 %% --- Figure ---
 fig = uifigure(...
     'Name',            'Precision Audiology and Clinical Translation Lab', ...
-    'Position',        [50 750 1100 280], ...
+    'Position',        [50 600 800 380], ...
     'Resize',          'on', ...
     'CloseRequestFcn', @(~,~) onClose());
 
 mainGrid = uigridlayout(fig, [3 1]);
-mainGrid.RowHeight   = {52, 52, '1x'};
+mainGrid.RowHeight   = {52, 112, '1x'};
 mainGrid.Padding     = [8 8 8 8];
 mainGrid.RowSpacing  = 6;
 
@@ -31,7 +31,7 @@ sessionPanel.Layout.Row    = 1;
 sessionPanel.Layout.Column = 1;
 
 sessGrid = uigridlayout(sessionPanel, [1 9]);
-sessGrid.ColumnWidth     = {90, 100, 100, 100, 120, 8, 90, '1x', 100, 100};
+sessGrid.ColumnWidth     = {50, 70, 80, 80, 100, 2, 50, '1x', 80, 80};
 sessGrid.Padding         = [10 6 10 6];
 sessGrid.ColumnSpacing   = 10;
 sessGrid.BackgroundColor = 'w';
@@ -56,7 +56,7 @@ timerLbl = uilabel(sessGrid, ...
 timerLbl.Layout.Row    = 1;
 timerLbl.Layout.Column = 7;
 
-refreshBtn = uibutton(sessGrid, 'Text', '↺ Refresh log', ...
+refreshBtn = uibutton(sessGrid, 'Text', sprintf('↺ Refresh\nLog'), ...
     'BackgroundColor', [.94 .9 .55], ...
     'FontSize', 12, ...
     'FontWeight', 'bold', ...
@@ -93,8 +93,8 @@ btnPanel = uipanel(mainGrid, ...
 btnPanel.Layout.Row    = 2;
 btnPanel.Layout.Column = 1;
 
-btnGrid = uigridlayout(btnPanel, [1 14]);
-btnGrid.ColumnWidth     = repmat({'1x'}, 1, 14);
+btnGrid = uigridlayout(btnPanel, [2 11]);
+btnGrid.ColumnWidth     = repmat({'1x'}, 1, 11);
 btnGrid.Padding         = [8 6 8 6];
 btnGrid.ColumnSpacing   = 6;
 btnGrid.BackgroundColor = 'w';
@@ -103,7 +103,7 @@ btnGrid.BackgroundColor = 'w';
 abrBtn  = makeMeasureBtn(btnGrid, 'ABR',   1, true,  @(~,~) launchMeasure('ABR',   @abr_gui));
 efrBtn  = makeMeasureBtn(btnGrid, 'EFR',   2, true,  @(~,~) launchMeasure('EFR',   @efr_gui));
 dpBtn   = makeMeasureBtn(btnGrid, 'DPOAE', 3, true,  @(~,~) launchMeasure('DPOAE', @dpoae_gui));
-sfBtn   = makeMeasureBtn(btnGrid, 'SFOAE', 4, false, @(~,~) []);
+sfBtn   = makeMeasureBtn(btnGrid, 'SFOAE', 4, true, @(~,~) launchMeasure('SFOAE', @sfoae_gui));
 teBtn   = makeMeasureBtn(btnGrid, 'TEOAE', 5, false, @(~,~) []);
 memrBtn = makeMeasureBtn(btnGrid, 'MEMR',  6, true,  @(~,~) launchMeasure('MEMR',  @memr_gui));
 
@@ -131,7 +131,7 @@ logPanel.Layout.Row    = 3;
 logPanel.Layout.Column = 1;
 
 logGrid = uigridlayout(logPanel, [2 2]);
-logGrid.ColumnWidth = {'2x', '3x'};
+logGrid.ColumnWidth = {'3x', '2x'};
 logGrid.RowHeight = {'1x', 20};
 logGrid.Padding         = [4 4 4 4];
 logGrid.BackgroundColor = 'w';
