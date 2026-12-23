@@ -67,7 +67,7 @@ fig = uifigure(...
 %% ================================================================
 
 mainGrid = uigridlayout(fig, [3 1]);
-mainGrid.RowHeight   = {52, 110, '1x'};
+mainGrid.RowHeight   = {52, 150, '1x'};
 mainGrid.ColumnWidth = {'1x'};
 mainGrid.Padding     = [8 8 8 8];
 mainGrid.RowSpacing  = 6;
@@ -166,8 +166,8 @@ ctrlPanel = uipanel(mainGrid, ...
 ctrlPanel.Layout.Row    = 2;
 ctrlPanel.Layout.Column = 1;
 
-ctrlGrid = uigridlayout(ctrlPanel, [2 12]);
-ctrlGrid.RowHeight       = {'1x', 24};
+ctrlGrid = uigridlayout(ctrlPanel, [3 12]);
+ctrlGrid.RowHeight       = {'1x', '1x', 24};
 ctrlGrid.ColumnWidth     = {'1x', '3x', '1x','1x','2x','1x','1x','1x','1x','1x',80,80};
 ctrlGrid.Padding         = [10 8 10 6];
 ctrlGrid.RowSpacing      = 4;
@@ -185,6 +185,13 @@ repsField    = gui_makeField(ctrlGrid, 'Reps (per pol)',       1, 6,  'edit', nu
 calTypeDrop  = gui_makeField(ctrlGrid, 'Level units',          1, 7, 'drop', {'Atten','FPL','SPL','None','Allstop'});
 calTypeDrop.Value = calTypeItem(params.cal_type);
 earCalDrop   = gui_makeField(ctrlGrid, 'Ear cal',              1, 8, 'drop', {'Session','None','File...'});
+
+modFreqField = gui_makeField(ctrlGrid, 'Mod freq (Hz)',     2, 1, 'edit', num2str(params.mod_freq_hz));
+depthField   = gui_makeField(ctrlGrid, 'Mod depth (%)',     2, 2, 'edit', num2str(params.mod_depth_pct)); 
+carrField    = gui_makeField(ctrlGrid, 'Carrier freq (Hz)', 2, 3, 'edit', num2str(params.carrier_freq_hz));
+dutyField    = gui_makeField(ctrlGrid, 'Duty cycle (%)',    2, 4, 'edit', num2str(params.duty_cycle_pct));
+riseField    = gui_makeField(ctrlGrid, 'Ramp rise/fall (ms)',    2, 5, 'edit', num2str(params.rise_fall_ms));
+
 
 runBtn = uibutton(ctrlGrid, ...
     'Text',            '▶  Run', ...
@@ -210,7 +217,7 @@ statusBar = uilabel(ctrlGrid, ...
     'Text',      'Ready.', ...
     'FontSize',  11, ...
     'FontColor', [0.4 0.4 0.4]);
-statusBar.Layout.Row    = 2;
+statusBar.Layout.Row    = 3;
 statusBar.Layout.Column = [1 8];
 
 % Params file bar
@@ -219,7 +226,7 @@ paramsBar = uilabel(ctrlGrid, ...
     'FontSize',  11, ...
     'FontColor', [0.4 0.4 0.4], ...
     'HorizontalAlignment', 'right');
-paramsBar.Layout.Row    = 2;
+paramsBar.Layout.Row    = 3;
 paramsBar.Layout.Column = [9 12];
 %% ================================================================
 %  ROW 3 — Plots
@@ -324,8 +331,6 @@ viz_polarityDrop.ValueChangedFcn = @(~,~) updateVizPolarity();
 
 %% --- Right col: previous waveforms ---
 
-%% --- Right col: previous waveforms ---
-
 prevPanel = uipanel(plotGrid, ...
     'BorderType',      'line', ...
     'Title',           'Previous', ...
@@ -422,17 +427,15 @@ xlabel(prevAx, 'Time (ms)');
         p = project_load_defaults('efr', metadata.project);
         p.stim_type    = lower(strrep(stimTypeDrop.Value, ' ', ''));
         p.stimFile = lower(stimFile.Value); 
-        p.frequency_hz = str2double(freqField.Value);
         p.ear          = lower(earDrop.Value);
         p.polarity     = lower(polarityDrop.Value);
         p.levels_dbspl = str2num(levelsField.Value); %#ok<ST2NM>
         p.n_reps       = round(str2double(repsField.Value));
-        p.rate_hz      = str2double(rateField.Value);
-        p.duration_cyc  = str2double(durField.Value);
-        p.rise_fall_cyc = str2double(riseField.Value);
-
-        % need to validate levels are a reasonable range and freq are
-        % doable
+        p.mod_freq_hz  = str2num(modFreqField.Value); 
+        p.mod_depth_pct = str2num(depthField.Value); %#ok<ST2NM>
+        p.duty_cycle_pct = str2num(dutyField.Value); %#ok<ST2NM>
+        p.carrier_freq_hz = str2num(carrField.Value); 
+        p.rise_fall_ms = str2num(riseField.Value); %#ok<ST2NM>
 
         switch earCalDrop.Value
             case 'None'

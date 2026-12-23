@@ -21,9 +21,9 @@ params.ear_cal_file = '';
 params.cal_driver = []; 
 
 % Modulated tone/noise parameters (ignored if wav file)
-params.carrier_frequency_hz = 1000;
-params.mod_frequency_hz     = 103; 
-params.mod_depth            = 1; % between 0 (no mod) to 1 (fully modulated)
+params.carrier_freq_hz = 1000;
+params.mod_freq_hz     = 103; 
+params.mod_depth_pct        = 100; % between 0 (no mod) to 1 (fully modulated)
 params.duty_cycle_pct       = 75; % when used as mod, seems to be opposite of what we think? 
 params.duration_s           = 1;
 params.rise_fall_ms         = 10;
