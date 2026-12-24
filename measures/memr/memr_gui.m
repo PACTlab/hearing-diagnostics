@@ -1,58 +1,40 @@
 function memr_gui(save_dir, metadata)
-% DPOAE_GUI  Main DPOAE data collection window.
-% Launches session selection first, then opens main acquisition window.
+% MEMR_GUI  For main MEMR data collection
 
 if nargin < 2; metadata = []; end
 if nargin < 1; save_dir = ''; end
 
 %% --- Session ---
-% Lets you create (or reload) the session file to save everything to
-% Reads from launcher if used to get to memr_gui()
+% Create (or reload) the session file
 if isempty(save_dir)
     [save_dir, metadata] = session_load_or_create();
     if isempty(save_dir); return; end
 end
 
-%% --- Load the General Config --- 
+%% --- Load the General Config ---
 cfg = config_load();
 
+%% --- Default params ---
+params = project_load_defaults('memr', metadata.project);
+
 %% --- Connect with TDT
-try
-    tdt = tdt_init(cfg, 'acoustic');
-catch
+
+if params.stub_mode
     tdt = [];
+    fprintf('params.stub_mode is true — skipping TDT connection.\n');
+else
+    tdt = tdt_init(cfg, 'acoustic');
 end
 
 %% --- Load calibration ---
-
-% Load transducer cal if configured
-transducer_cal = [];
-if ~isempty(cfg.calibration.active_transducer_file)
-    try
-        transducer_cal = cal_load_transducer(cfg.calibration.active_transducer_file);
-    catch e
-        warning('memr_gui:calLoadFailed', ...
-            'Could not load transducer cal: %s', e.message);
-    end
-end
-
-% % Ear cal starts empty — loaded later if run
-[cal_ch1, cal_ch2] = ear_cal_load(save_dir); 
-
-ear_cal.ch1 = cal_ch1.run.data; 
-ear_cal.ch2 = cal_ch2.run.data; 
-
-%% --- Default params ---
-% if lab_default project, use the params in this folder, otherwise, use the
-% params in the project folder. If no params in the project folder, use
-% lab_defaults.
-
-params = project_load_defaults('memr', metadata.project);
+% Ear cal starts empty — loaded later if run
+ear_cal = [];
 
 %% --- State ---
 state.running  = false;
 state.stop_req = false;
-state.stub_mode = isempty(tdt); 
+state.stub_mode = isempty(tdt);
+prevAxes       = {};
 
 % Show stub mode warning in status bar if active
 if state.stub_mode
@@ -105,10 +87,10 @@ statusLbl.Layout.Row    = 1;
 statusLbl.Layout.Column = 1;
 
 % Subject info chips — read from metadata
-makeInfoChip(subGrid, 'Subject',  metadata.subject_id, 2);
-makeInfoChip(subGrid, 'Species',  metadata.species,    3);
-makeInfoChip(subGrid, 'Operator', metadata.operator,   4);
-makeInfoChip(subGrid, 'Date',     metadata.date,       5);
+gui_makeInfoChip(subGrid, 'Subject',  metadata.subject_id, 2);
+gui_makeInfoChip(subGrid, 'Species',  metadata.species,    3);
+gui_makeInfoChip(subGrid, 'Operator', metadata.operator,   4);
+gui_makeInfoChip(subGrid, 'Date',     metadata.date,       5);
 
 % Divider
 divLbl = uilabel(subGrid, 'Text', '|', 'FontColor', [0.8 0.8 0.8]);
@@ -116,23 +98,25 @@ divLbl.Layout.Row    = 1;
 divLbl.Layout.Column = 6;
 
 % Cal status badges
-transducerCalLbl = uilabel(subGrid, ...
-    'Text',                calBadgeText('Transducer', transducer_cal), ...
-    'FontSize',            11, ...
-    'HorizontalAlignment', 'center', ...
-    'BackgroundColor',     calBadgeColor(transducer_cal), ...
-    'FontColor',           calBadgeFontColor(transducer_cal));
-transducerCalLbl.Layout.Row    = 1;
-transducerCalLbl.Layout.Column = 7;
-
+calBadge = gui_cal_badge('Ear Cal', ear_cal);
 earCalLbl = uilabel(subGrid, ...
-    'Text',                calBadgeText('Ear cal', ear_cal), ...
+    'Text',                calBadge.text, ...
     'FontSize',            11, ...
     'HorizontalAlignment', 'center', ...
-    'BackgroundColor',     calBadgeColor(ear_cal), ...
-    'FontColor',           calBadgeFontColor(ear_cal));
+    'BackgroundColor',     calBadge.badgeColor, ...
+    'FontColor',           calBadge.fontColor);
 earCalLbl.Layout.Row    = 1;
-earCalLbl.Layout.Column = 8;
+earCalLbl.Layout.Column = 7;
+
+earCalBtn = uibutton(subGrid, 'Text', 'New Ear Cal', ...
+    'ButtonPushedFcn', @(~,~) onEarCal());
+earCalBtn.Layout.Row    = 1;
+earCalBtn.Layout.Column = 8;
+
+% Divider
+divLbl2 = uilabel(subGrid, 'Text', '|', 'FontColor', [0.8 0.8 0.8]);
+divLbl2.Layout.Row    = 1;
+divLbl2.Layout.Column = 9;
 
 if state.stub_mode
     stubLbl = uilabel(subGrid, ...
@@ -143,37 +127,28 @@ if state.stub_mode
         'BackgroundColor',     [0.85 0.20 0.10], ... yellow % [1.0 0.75 0.00]
         'FontColor',           [1.0 1.0 1.0]);    %  white [0.15 0.10 0.00],
     stubLbl.Layout.Row    = 1;
-    stubLbl.Layout.Column = 9;
+    stubLbl.Layout.Column = 10;
 end
 
 % Buttons
-btnGrid = uigridlayout(subGrid, [1 3]);
+btnGrid = uigridlayout(subGrid, [1 2]);
 btnGrid.Layout.Row      = 1;
-btnGrid.Layout.Column   = 10;
-btnGrid.ColumnWidth     = {'1x', '1x', '1x'};
+btnGrid.Layout.Column   = 11;
+btnGrid.ColumnWidth     = {'1x', '2x'};
 btnGrid.Padding         = [0 4 0 4];
 btnGrid.ColumnSpacing   = 6;
 btnGrid.BackgroundColor = 'w';
-
-earCalBtn = uibutton(btnGrid, 'Text', 'Ear cal', ...
-    'ButtonPushedFcn', @(~,~) onEarCal());
-earCalBtn.Layout.Row    = 1;
-earCalBtn.Layout.Column = 1;
-
-settingsBtn = uibutton(btnGrid, 'Text', 'Settings', ...
-    'ButtonPushedFcn', @(~,~) onSettings());
-settingsBtn.Layout.Row    = 1;
-settingsBtn.Layout.Column = 2;
 
 quitBtn = uibutton(btnGrid, 'Text', 'Quit MEMR', ...
     'FontColor',       [0.8 0.1 0.1], ...
     'ButtonPushedFcn', @(~,~) onCloseRequest());
 quitBtn.Layout.Row    = 1;
-quitBtn.Layout.Column = 3;
+quitBtn.Layout.Column = 2;
 
 %% ================================================================
 %  ROW 2 — Control panel
 %% ================================================================
+
 ctrlPanel = uipanel(mainGrid, ...
     'BorderType',      'line', ...
     'BackgroundColor', 'w');
@@ -189,23 +164,37 @@ ctrlGrid.ColumnSpacing   = 8;
 ctrlGrid.BackgroundColor = 'w';
 
 % Parameter fields
-swept_color    = [.85 .37 0];  
-discrete_color = [0.45 .43 .7];   
+swept_color    = [.85 .37 0];
+discrete_color = [0.45 .43 .7];
 
-earDrop      = makeField(ctrlGrid, 'Ear', 1, 1,  'drop', {'Right','Left'});
-stimTypeDrop = makeField(ctrlGrid, 'Stim Type', 2, 1,  'drop', {'swept','discrete'});
+earDrop      = gui_makeField(ctrlGrid, 'Ear', 1, 1,  'drop', {'Right','Left'});
+stimTypeDrop = gui_makeField(ctrlGrid, 'Stim Type', 2, 1,  'drop', {'swept','discrete'});
 stimTypeDrop.ValueChangedFcn = @(~,~) onStimTypeChanged();
 
-% Parameter Section varied for swept vs discrete
-elicDur = makeField(ctrlGrid, 'Elic. Dur (ms)', 1, 3, 'edit', string(params.elic_duration_ms)); 
-levelRange = makeField(ctrlGrid, 'Level Range (dB)', 1, 6, 'edit', string(params.level_range_db), swept_color); 
+% Parameters consistent for both swept or discrete
+levelRange = gui_makeField(ctrlGrid, 'Level Range (dB)', 1, 4, 'edit', string(params.level_range_db));
+maxLevel = gui_makeField(ctrlGrid, 'Max Level (dB)', 1,3, 'edit', string(params.elic_level_top));
+elicBandwidth = gui_makeField(ctrlGrid, 'Elicitor Bandwidth (Hz)', 1, 6, 'edit', string(params.elic_bandwidth_hz));
+elicCenterFreq = gui_makeField(ctrlGrid, 'Elic. Center Freq (Hz)', 1, 5, 'edit', string(params.elic_fc));
+padSamps = gui_makeField(ctrlGrid, 'Pad Samples', 1, 7, 'edit', string(params.pad_samps));
+clickSamps = gui_makeField(ctrlGrid, 'Click Samples', 1, 8, 'edit', string(params.click_samps));
+clickWinDur = gui_makeField(ctrlGrid, 'Click Window (ms)', 1, 9, 'edit', string(params.click_win_dur_ms));
+nTrials = gui_makeField(ctrlGrid, 'Trials (#)', 1, 2, 'edit', string(params.trials));
 
-autoStopCheck = uicheckbox(ctrlGrid, ...
-    'Text',     'Auto-stop', ...
-    'Value',    params.auto_stop, ...
-    'FontSize', 11);
-autoStopCheck.Layout.Row    = 2;
-autoStopCheck.Layout.Column = 3;
+% Parameter Section for swept
+totalDur = gui_makeField(ctrlGrid, 'Sweep Dur (s)', 2, 2, 'edit', string(params.total_duration_s), swept_color);
+nBaselineClicks = gui_makeField(ctrlGrid, 'Baseline Clicks (#)', 2, 3, 'edit', string(params.n_baseline_clicks), swept_color);
+
+% Parameter for discrete
+riseFallTime = gui_makeField(ctrlGrid, 'Ramp Time (ms)', 2, 6, 'edit', string(params.rise_fall_ms), discrete_color);
+elicDur = gui_makeField(ctrlGrid, 'Elic. Dur (ms)', 2, 5, 'edit', string(params.elic_duration_ms), discrete_color);
+
+% autoStopCheck = uicheckbox(ctrlGrid, ...
+%     'Text',     'Auto-stop', ...
+%     'Value',    params.auto_stop, ...
+%     'FontSize', 11);
+% autoStopCheck.Layout.Row    = 2;
+% autoStopCheck.Layout.Column = 3;
 
 runBtn = uibutton(ctrlGrid, ...
     'Text',            '▶  Run', ...
@@ -247,8 +236,8 @@ paramsBar.Layout.Column = [8 11];
 %% ================================================================
 
 plotGrid = uigridlayout(mainGrid, [2 2]);
-plotGrid.ColumnWidth = {'2x', '1x'}; 
-plotGrid.RowHeight = {'1x', 100}; 
+plotGrid.ColumnWidth = {'2x', '1x'};
+plotGrid.RowHeight = {'1x', 100};
 plotGrid.Layout.Row    = 3;
 plotGrid.Layout.Column = 1;
 plotGrid.ColumnSpacing = 6;
@@ -289,35 +278,35 @@ threshPanel = uipanel(plotGrid, ...
 threshPanel.Layout.Row    = 1;
 threshPanel.Layout.Column = 2;
 
-% Vizualization Panel 
+% Vizualization Panel
 plotPanel = uipanel(plotGrid, ...
     'BorderType',      'line', ...
     'Title',           'Plot Options', ...
     'BackgroundColor', 'w');
 plotPanel.Layout.Row    = 2;
-plotPanel.Layout.Column = 2;
+plotPanel.Layout.Column = [1,2];
 
 plotOptionsGrid = uigridlayout(plotPanel, [2 5]);
 plotOptionsGrid.RowHeight    = {40, 24};
-plotOptionsGrid.ColumnWidth = {60, 60, 60, 60, '1x'}; 
+plotOptionsGrid.ColumnWidth = {60, 60, 60, 60, '1x'};
 plotOptionsGrid.Padding      = [8 8 8 8];
 plotOptionsGrid.RowSpacing   = 4;
 plotOptionsGrid.BackgroundColor = 'w';
 
-viz_xminField = makeField(plotOptionsGrid, 'X Min (Hz)', 1, 1, 'edit', ...
+viz_xminField = gui_makeField(plotOptionsGrid, 'X Min (Hz)', 1, 1, 'edit', ...
     string(params.frequency_window_hz(1)));
-viz_xmaxField = makeField(plotOptionsGrid, 'X Max (Hz)', 1, 2, 'edit', ...
+viz_xmaxField = gui_makeField(plotOptionsGrid, 'X Max (Hz)', 1, 2, 'edit', ...
     string(params.frequency_window_hz(2)));
-viz_yminField = makeField(plotOptionsGrid, 'Y Min (dB)', 1, 3, 'edit', ...
+viz_yminField = gui_makeField(plotOptionsGrid, 'Y Min (dB)', 1, 3, 'edit', ...
     string(params.amplitude_window_dB(1)));
-viz_ymaxField = makeField(plotOptionsGrid, 'Y Max (dB)', 1, 4, 'edit', ...
+viz_ymaxField = gui_makeField(plotOptionsGrid, 'Y Max (dB)', 1, 4, 'edit', ...
     string(params.amplitude_window_dB(2)));
 
 applyVizBtn = uibutton(plotOptionsGrid, ...
     'Text',            'Apply', ...
     'ButtonPushedFcn', @(~,~) updateVizWindow());
 applyVizBtn.Layout.Row    = 2;
-applyVizBtn.Layout.Column = [3 5];
+applyVizBtn.Layout.Column = [1 3];
 
 % TODO: Add norms toggle
 normsCheck = uicheckbox(plotOptionsGrid, ...
@@ -332,18 +321,17 @@ normsCheck.Layout.Column = 5;
 %% ================================================================
 
     function onStimTypeChanged()
-            is_swept = strcmp(stimTypeDrop.Value, 'swept');
-    
-            swept_fields    = {sweepRate, sweepDir, sweepType, ...
-                               sweepBuffDur, sweepf2min, sweepf2max};
-            discrete_fields = {disDuration, disF2list};
-    
-            for i = 1:length(swept_fields)
-                swept_fields{i}.Enable = onoff(is_swept);
-            end
-            for i = 1:length(discrete_fields)
-                discrete_fields{i}.Enable = onoff(~is_swept);
-            end
+        is_swept = strcmp(stimTypeDrop.Value, 'swept');
+
+        swept_fields    = {totalDur, nBaselineClicks};
+        discrete_fields = {riseFallTime, elicDur};
+
+        for i = 1:length(swept_fields)
+            swept_fields{i}.Enable = onoff(is_swept);
+        end
+        for i = 1:length(discrete_fields)
+            discrete_fields{i}.Enable = onoff(~is_swept);
+        end
     end
 
 % Call once to set initial state
@@ -363,30 +351,66 @@ onStimTypeChanged();
     end
 
     function onRun()
-        params = readParamsFromGui();
+        params = readParamsFromGui(); %TODO
         err    = memr_validate_params(params);
         if ~isempty(err)
             uialert(fig, err, 'Invalid parameters');
             return
         end
 
+        % --- In-ear calibration ---
+        % probe plays on driver 1 and elicitor on driver 2, both in the same ear.
+        ear_cal = [];
+        if ismember(lower(params.cal_type), {'fpl', 'spl'})
+            [c1, c2, ecinfo] = memr_earcal_context(save_dir, cfg, tdt, params);
+            if (isempty(c1) || isempty(c2)) && state.stub_mode
+                % dpoae_run runs uncalibrated and marks the saved cal as
+                % skipped. The stub ear ignores attenuation anyway.
+                updateStatus('Stub mode, no ear cal: running uncalibrated.');
+            elseif isempty(c1) || isempty(c2)
+                uialert(fig, ecinfo.message, 'No usable ear calibration');
+                return
+            elseif ~isempty(ecinfo.warnings)
+                choice = uiconfirm(fig, ...
+                    sprintf('%s\n\nRun anyway?', strjoin(ecinfo.warnings, '\n')), ...
+                    'Check the ear calibration', ...
+                    'Options', {'Run anyway', 'Cancel'}, ...
+                    'DefaultOption', 2, 'CancelOption', 2, 'Icon', 'warning');
+                if strcmp(choice, 'Cancel')
+                    return
+                end
+            end
+            if ~isempty(c1) && ~isempty(c2)
+                ear_cal = struct('f1', c1, 'f2', c2);
+            end
+        end
+
         state.running  = true;
         state.stop_req = false;
         setRunning(true);
 
+        % Clear the last run. Discrete results are a few points, so markers.
+        if strcmp(params.stim_type, 'discrete')
+            mk = 'o';
+        else
+            mk = 'none';
+        end
+        set([avgLineDP avgLineNF avgLineF1 avgLineF2], ...
+            'XData', NaN, 'YData', NaN, 'Marker', mk);
+        wavePanel.Title = 'Running average';
+
         % Build callbacks
         callbacks.update_status   = @(msg)           updateStatus(msg);
         callbacks.update_waveform = @(result) ...
-            updateWaveform(result);        
-        callbacks.update_noise    = @(rms)           updateNoise(rms);
+            updateWaveform(result);
         callbacks.should_stop     = @()              state.stop_req;
         callbacks.update_title = @(msg) setWaveTitle(msg);
 
-        try
+        try % Actually run the script here
             metadata = memr_run(params, save_dir, metadata, tdt, ear_cal, callbacks);
         catch e
             if ~isempty(tdt)
-                tdt_close(tdt); 
+                tdt_close(tdt);
             end
             state.running = false;
             setRunning(false);
@@ -408,11 +432,59 @@ onStimTypeChanged();
     end
 
     function onEarCal()
-        uialert(fig, 'Ear cal not yet implemented.', 'Coming soon');
+        if state.running
+            uialert(fig, 'Stop the run first.', 'Run in progress');
+            return
+        end
+        % The RZ6 holds one circuit at a time, so release it for the ear
+        % cal window and take it back when that window closes.
+        if ~isempty(tdt)
+            tdt_close(tdt);
+            tdt = [];
+        end
+        runBtn.Enable    = 'off';
+        earCalBtn.Enable = 'off';
+        updateStatus('Ear cal window is open. Run is disabled until it closes.');
+        earcal_gui(save_dir, metadata, @() onEarCalClosed());
     end
 
-    function onSettings()
-        uialert(fig, 'Settings not yet implemented.', 'Coming soon');
+    function onEarCalClosed()
+        if ~isvalid(fig)
+            return          % this window was closed while the ear cal was open
+        end
+        % The ear cal window saved runs with its own copy of the metadata,
+        % so reload the run counter or the next save collides.
+        metadata = session_load(save_dir);
+        earCalBtn.Enable = 'on';
+        if ~state.stub_mode
+            try
+                tdt = tdt_init(cfg, 'acoustic');
+            catch e
+                % Keep Run disabled rather than carry on with no hardware.
+                uialert(fig, sprintf(['Could not reconnect to the RZ6 after the ' ...
+                    'ear cal:\n%s\n\nClose and reopen DPOAE.'], e.message), ...
+                    'TDT not connected');
+                updateStatus('TDT not connected. Close and reopen DPOAE.');
+                return
+            end
+        end
+        runBtn.Enable    = 'on';
+        refreshEarCalBadge();
+        updateStatus('Ready.');
+    end
+
+    function refreshEarCalBadge()
+        p = struct('ear', lower(earDrop.Value), 'ear_cal_file', '');
+        [c1, c2, ecinfo] = memr_earcal_context(save_dir, cfg, tdt, p);
+        if isempty(c1) || isempty(c2)
+            cal_state = [];
+        else
+            cal_state = c1;
+        end
+        earCalLbl.Text            = calBadgeText('Ear cal', cal_state);
+        earCalLbl.BackgroundColor = calBadgeColor(cal_state);
+        earCalLbl.FontColor       = calBadgeFontColor(cal_state);
+        earCalLbl.Tooltip         = ecinfo.message;
     end
 
     function onCloseRequest()
@@ -448,56 +520,40 @@ onStimTypeChanged();
 %% ================================================================
 
     function p = readParamsFromGui()
-    p = project_load_defaults('memr', metadata.project);
+        p = project_load_defaults('memr', metadata.project);
 
-    % --- Shared params ---
-    p.stim_type    = lower(stimTypeDrop.Value);
-    p.ear          = lower(earDrop.Value);
-    p.ratio        = str2double(freqRatio.Value);
-    p.level_f1_dB  = str2double(levelf1.Value);
-    p.level_f2_dB  = str2double(levelf2.Value);
-    p.auto_stop = autoStopCheck.Value;
+        % --- Shared params ---
+        p.stim_type    = lower(stimTypeDrop.Value);
+        p.ear          = lower(earDrop.Value);
+        p.ratio        = str2double(freqRatio.Value);
+        p.level_f1_dB  = str2double(levelf1.Value);
+        p.level_f2_dB  = str2double(levelf2.Value);
+        p.auto_stop = autoStopCheck.Value;
 
-    % --- Swept-specific params ---
-    if strcmp(p.stim_type, 'swept')
-        p.min_f2_hz    = str2double(sweepf2min.Value);
-        p.max_f2_hz    = str2double(sweepf2max.Value);
-        p.speed        = str2double(sweepRate.Value);
-        p.scale        = lower(sweepType.Value);   % 'log' or 'linear'
-        p.buffdur_ms   = str2double(sweepBuffDur.Value);
-        switch sweepDir.Value
-            case 'Up';   p.sweepDirection =  1;
-            case 'Down'; p.sweepDirection = -1;
+        % --- Swept-specific params ---
+        if strcmp(p.stim_type, 'swept')
+            p.min_f2_hz    = str2double(sweepf2min.Value);
+            p.max_f2_hz    = str2double(sweepf2max.Value);
+            p.speed        = str2double(sweepRate.Value);
+            p.scale        = lower(sweepType.Value);   % 'log' or 'linear'
+            p.buffdur_ms   = str2double(sweepBuffDur.Value);
+            switch sweepDir.Value
+                case 'Up';   p.sweepDirection =  1;
+                case 'Down'; p.sweepDirection = -1;
+            end
+
+            % --- Discrete-specific params ---
+        else
+            p.duration_ms  = str2double(disDuration.Value);
+            p.f2_hz        = str2num(disF2list.Value); %#ok<ST2NM>
         end
 
-        % --- Discrete-specific params ---
-    else
-        p.duration_ms  = str2double(disDuration.Value);
-        p.f2_hz        = str2num(disF2list.Value); %#ok<ST2NM>
-    end
+        % --- Viz params (display only, not passed to memr_run) ---
+        p.viz_xlim = [str2double(viz_xminField.Value) ...
+            str2double(viz_xmaxField.Value)];
+        p.amplitude_window_dB = [str2double(viz_yminField.Value) ...
+            str2double(viz_ymaxField.Value)];
 
-    % --- Viz params (display only, not passed to memr_run) ---
-    p.viz_xlim = [str2double(viz_xminField.Value) ...
-                  str2double(viz_xmaxField.Value)];
-    p.amplitude_window_dB = [str2double(viz_yminField.Value) ...
-                              str2double(viz_ymaxField.Value)];
-
-    % Get the calibration things:
-    % switch earCalDrop.Value
-    %     case 'None'
-    %         p.apply_ear_cal = false;
-    %     case 'File...'
-    %         [f, pth] = uigetfile('*.mat', 'Select ear cal file');
-    %         if isequal(f, 0)
-    %             p.apply_ear_cal = false;
-    %         else
-    %             p.apply_ear_cal = true;
-    %             p.ear_cal_file  = fullfile(pth, f);
-    %             end
-    %         otherwise
-    %             p.apply_ear_cal = true;
-    %             p.ear_cal_file  = '';
-    % end
     end
 
     function updateStatus(msg)
@@ -522,132 +578,64 @@ onStimTypeChanged();
         end
     end
 
-function updateWaveform(result)
+    function updateWaveform(result)
 
-    set(avgLineDP, ...
-    'XData', result.freq_f2, 'YData', result.dp_amp_dB);
+        set(avgLineDP, ...
+            'XData', result.freq_f2, 'YData', result.dp_amp_dB);
 
-    set(avgLineNF, ...
-        'XData', result.freq_f2, 'YData', result.noise_amp_dB); 
-    
-    set(avgLineF1, ...
-        'XData', result.freq_f1, 'YData', result.f1_amp_dB); 
-    
-    set(avgLineF2, ...
-        'XData', result.freq_f2, 'YData', result.f2_amp_dB);
+        set(avgLineNF, ...
+            'XData', result.freq_f2, 'YData', result.noise_amp_dB);
 
-    
-    drawnow; 
+        set(avgLineF1, ...
+            'XData', result.freq_f1, 'YData', result.f1_amp_dB);
+
+        set(avgLineF2, ...
+            'XData', result.freq_f2, 'YData', result.f2_amp_dB);
+
+
+        drawnow;
+    end
+
+
+
 end
-
-
- 
-end   
 
 %% ================================================================
 %  LOCAL FUNCTIONS
 %% ================================================================
 
-function makeInfoChip(parent, labelStr, valueStr, col)
-    p = uipanel(parent, 'BorderType', 'none', 'BackgroundColor', 'w');
-    p.Layout.Row    = 1;
-    p.Layout.Column = col;
-    g = uigridlayout(p, [2 1]);
-    g.RowHeight       = {'1x', '1x'};
-    g.Padding         = [0 2 0 2];
-    g.RowSpacing      = 0;
-    g.BackgroundColor = 'w';
-    lbl = uilabel(g, 'Text', labelStr, 'FontSize', 9, ...
-        'FontColor', [0.55 0.55 0.55]);
-    lbl.Layout.Row    = 1;
-    lbl.Layout.Column = 1;
-    val = uilabel(g, 'Text', valueStr, 'FontSize', 12, 'FontWeight', 'bold');
-    val.Layout.Row    = 2;
-    val.Layout.Column = 1;
-end
-
-function field = makeField(parent, labelStr, row, col, type, default, label_color)
-
-    if nargin < 7; label_color = [0.45 0.45 0.45]; end
-    
-    p = uipanel(parent, 'BorderType', 'none', 'BackgroundColor', 'w');
-    p.Layout.Row    = row;
-    p.Layout.Column = col;
-    g = uigridlayout(p, [2 1]);
-    g.RowHeight       = {16, '1x'};
-    g.Padding         = [0 0 0 0];
-    g.RowSpacing      = 2;
-    g.BackgroundColor = 'w';
-    lbl = uilabel(g, 'Text', labelStr, 'FontSize', 10, ...
-        'FontColor', [0.45 0.45 0.45]);
-    lbl.Layout.Row    = 1;
-    lbl.Layout.Column = 1;
-    lbl.FontColor = label_color;
-    
-    switch type
-        case 'edit'
-            field = uieditfield(g, 'text', 'Value', default);
-        case 'drop'
-            field = uidropdown(g, 'Items', default);
-    end
-    field.Layout.Row    = 2;
-    field.Layout.Column = 1;
-end
-
-function field = makeStimField(parent, labelStr, row, col, type, default)
-    p = uipanel(parent, 'BorderType', 'none', 'BackgroundColor', 'w');
-    p.Layout.Row    = row;
-    p.Layout.Column = col;
-    g = uigridlayout(p, [2 1]);
-    g.RowHeight       = {'1x', '1x'};
-    g.Padding         = [0 0 0 0];
-    g.RowSpacing      = 2;
-    g.BackgroundColor = 'w';
-    lbl = uilabel(g, 'Text', labelStr, 'FontSize', 9, ...
-        'FontColor', [0.55 0.55 0.55]);
-    lbl.Layout.Row    = 1;
-    lbl.Layout.Column = 1;
-    switch type
-        case 'edit'
-            field = uieditfield(g, 'text', 'Value', default);
-        case 'drop'
-            field = uidropdown(g, 'Items', default);
-    end
-    field.Layout.Row    = 2;
-    field.Layout.Column = 1;
-end
 
 function txt = calBadgeText(name, cal)
-    if isempty(cal)
-        txt = sprintf('%s — none', name);
-    else
-        txt = sprintf('%s ✓', name);
-    end
+if isempty(cal)
+    txt = sprintf('%s — none', name);
+else
+    txt = sprintf('%s ✓', name);
+end
 end
 
 function c = calBadgeColor(cal)
-    if isempty(cal)
-        c = [1.0 0.95 0.88];
-    else
-        c = [0.88 0.96 0.93];
-    end
+if isempty(cal)
+    c = [1.0 0.95 0.88];
+else
+    c = [0.88 0.96 0.93];
+end
 end
 
 function c = calBadgeFontColor(cal)
-    if isempty(cal)
-        c = [0.52 0.31 0.05];
-    else
-        c = [0.07 0.39 0.28];
-    end
+if isempty(cal)
+    c = [0.52 0.31 0.05];
+else
+    c = [0.07 0.39 0.28];
+end
 end
 
 function sig = baselineCorrect(sig, t)
-    pre_stim_idx = t < 0;
-    if any(pre_stim_idx) && ~all(sig(pre_stim_idx) == 0)
-        sig = sig - mean(sig(pre_stim_idx));
-    end
+pre_stim_idx = t < 0;
+if any(pre_stim_idx) && ~all(sig(pre_stim_idx) == 0)
+    sig = sig - mean(sig(pre_stim_idx));
+end
 end
 
 function s = onoff(tf)
-    if tf; s = 'on'; else; s = 'off'; end
+if tf; s = 'on'; else; s = 'off'; end
 end

@@ -34,7 +34,6 @@ end
 
 cfg = config_load(); 
 
-
 run.info.subject_id       = metadata.subject_id;
 run.info.species          = metadata.species;
 run.info.operator         = metadata.operator;

@@ -14,9 +14,11 @@ function metadata = memr_run(params, save_dir, metadata, tdt, ear_cal, callbacks
 %                 .add_prev(t, avg, trial, freq)
 %                 .should_stop()  returns logical
 %               Pass [] to run headless with no display updates.
+% 
+% Click is goint to play on driver 1 (outA) and the elicitor will play on
+% driver 2 (outB). Both go into theh test ear together. 
 
 %% --- Setup ---
-
 has_callbacks = ~isempty(callbacks);
 stub_mode     = isempty(tdt);
 
@@ -25,11 +27,28 @@ if stub_mode
         'TDT handle is empty — running in stub mode with fake data.');
 end
 
+cfg = config_load();
+
 %% --- Shared TDT play/record args ---
 Nreps      = 1;
 throwAway  = 0;
-delayComp  = 1;
+if stub_mode
+    delayComp = 0; % stub data are generated already aligned
+else
+    tdt.ADdelay = config_ad_delay(cfg, tdt);
+    delayComp   = 1;
+end
 
+% TODO: Add stub data struct
+
+%% --- Ear cals for the two primaries ---
+
+[ctx_f1, ctx_f2] = getEarCal();
+
+p1 = params;  p1.levels_dbspl = params.level_f1_dB;
+p2 = params;  p2.levels_dbspl = params.level_f2_dB;
+
+stopped = false;
 %% ================================================================
 %  BRANCH: swept vs discrete
 %% ================================================================

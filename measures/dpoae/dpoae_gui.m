@@ -170,26 +170,26 @@ ctrlGrid.BackgroundColor = 'w';
 swept_color    = [.85 .37 0];  
 discrete_color = [0.45 .43 .7];   
 
-earDrop      = makeField(ctrlGrid, 'Ear', 1, 1,  'drop', {'Right','Left'});
-stimTypeDrop = makeField(ctrlGrid, 'Stim Type', 2, 1,  'drop', {'swept','discrete'});
+earDrop      = gui_makeField(ctrlGrid, 'Ear', 1, 1,  'drop', {'Right','Left'});
+stimTypeDrop = gui_makeField(ctrlGrid, 'Stim Type', 2, 1,  'drop', {'swept','discrete'});
 stimTypeDrop.ValueChangedFcn = @(~,~) onStimTypeChanged();
 
 % Parameter Section varied for swept vs discrete
-freqRatio = makeField(ctrlGrid, 'F2/F1 Ratio', 1, 3, 'edit', string(params.ratio)); 
-sweepRate = makeField(ctrlGrid, 'Sweep Rate', 1, 6, 'edit', '1', swept_color); 
-sweepDir = makeField(ctrlGrid, 'Sweep Dir', 1, 4, 'drop', {'Up', 'Down'}, swept_color); 
-sweepType = makeField(ctrlGrid, 'Log/Linear Sweep', 1, 5, 'drop', {'Log', 'Linear'}, swept_color); 
-sweepf2min = makeField(ctrlGrid, 'Min F2', 1, 7, 'edit', string(params.min_f2_hz), swept_color); 
-sweepf2max = makeField(ctrlGrid, 'Max F2', 1, 8, 'edit', string(params.max_f2_hz), swept_color); 
-sweepBuffDur = makeField(ctrlGrid, 'Buff Dur (ms)', 1, 9, 'edit', string(params.buffdur_ms), swept_color); 
-sweepCal = makeField(ctrlGrid, 'Sweep cal', 1, 10, 'drop', {'Filter', 'Amplitude'}, swept_color);
+freqRatio = gui_makeField(ctrlGrid, 'F2/F1 Ratio', 1, 3, 'edit', string(params.ratio)); 
+sweepRate = gui_makeField(ctrlGrid, 'Sweep Rate', 1, 6, 'edit', '1', swept_color); 
+sweepDir = gui_makeField(ctrlGrid, 'Sweep Dir', 1, 4, 'drop', {'Up', 'Down'}, swept_color); 
+sweepType = gui_makeField(ctrlGrid, 'Log/Linear Sweep', 1, 5, 'drop', {'Log', 'Linear'}, swept_color); 
+sweepf2min = gui_makeField(ctrlGrid, 'Min F2', 1, 7, 'edit', string(params.min_f2_hz), swept_color); 
+sweepf2max = gui_makeField(ctrlGrid, 'Max F2', 1, 8, 'edit', string(params.max_f2_hz), swept_color); 
+sweepBuffDur = gui_makeField(ctrlGrid, 'Buff Dur (ms)', 1, 9, 'edit', string(params.buffdur_ms), swept_color); 
+sweepCal = gui_makeField(ctrlGrid, 'Sweep cal', 1, 10, 'drop', {'Filter', 'Amplitude'}, swept_color);
 sweepCal.Value = sweepCalItem(params);
-disDuration = makeField(ctrlGrid, 'Duration (ms)', 2, 4, 'edit', string(params.duration_ms), discrete_color); 
-disF2list = makeField(ctrlGrid, 'F2 List', 2, [5, 7], 'edit', mat2str(params.f2_hz), discrete_color); 
-levelf1 = makeField(ctrlGrid, 'F1 Level (dB)', 1, 2, 'edit', string(params.level_f1_dB)); 
-levelf2 = makeField(ctrlGrid, 'F2 Level (dB)', 2, 2, 'edit', string(params.level_f2_dB)); 
+disDuration = gui_makeField(ctrlGrid, 'Duration (ms)', 2, 4, 'edit', string(params.duration_ms), discrete_color); 
+disF2list = gui_makeField(ctrlGrid, 'F2 List', 2, [5, 7], 'edit', mat2str(params.f2_hz), discrete_color); 
+levelf1 = gui_makeField(ctrlGrid, 'F1 Level (dB)', 1, 2, 'edit', string(params.level_f1_dB)); 
+levelf2 = gui_makeField(ctrlGrid, 'F2 Level (dB)', 2, 2, 'edit', string(params.level_f2_dB)); 
 
-% Create a 3x3 grid inside the panel
+% Create a 3x3 grid inside the panel to center the autostop button
 gl = uigridlayout(ctrlGrid, [3 3]);
 gl.RowHeight = {'1x', '1x', 'fit'};
 gl.ColumnWidth = {'1x', 'fit', '1x'};
@@ -295,13 +295,13 @@ plotOptionsGrid.Padding      = [8 8 8 8];
 plotOptionsGrid.RowSpacing   = 4;
 plotOptionsGrid.BackgroundColor = 'w';
 
-viz_xminField = makeField(plotOptionsGrid, 'X Min (Hz)', 1, 1, 'edit', ...
+viz_xminField = gui_makeField(plotOptionsGrid, 'X Min (Hz)', 1, 1, 'edit', ...
     string(params.min_f2_hz));
-viz_xmaxField = makeField(plotOptionsGrid, 'X Max (Hz)', 1, 2, 'edit', ...
+viz_xmaxField = gui_makeField(plotOptionsGrid, 'X Max (Hz)', 1, 2, 'edit', ...
     string(params.max_f2_hz));
-viz_yminField = makeField(plotOptionsGrid, 'Y Min (dB)', 2, 1, 'edit', ...
+viz_yminField = gui_makeField(plotOptionsGrid, 'Y Min (dB)', 2, 1, 'edit', ...
     string(params.amplitude_window_dB(1)));
-viz_ymaxField = makeField(plotOptionsGrid, 'Y Max (dB)', 2, 2, 'edit', ...
+viz_ymaxField = gui_makeField(plotOptionsGrid, 'Y Max (dB)', 2, 2, 'edit', ...
     string(params.amplitude_window_dB(2)));
 
 applyVizBtn = uibutton(plotOptionsGrid, ...
@@ -629,34 +629,6 @@ end
 %% ================================================================
 %  LOCAL FUNCTIONS
 %% ================================================================
-
-function field = makeField(parent, labelStr, row, col, type, default, label_color)
-
-    if nargin < 7; label_color = [0.45 0.45 0.45]; end
-    
-    p = uipanel(parent, 'BorderType', 'none', 'BackgroundColor', 'w');
-    p.Layout.Row    = row;
-    p.Layout.Column = col;
-    g = uigridlayout(p, [2 1]);
-    g.RowHeight       = {16, '1x'};
-    g.Padding         = [0 0 0 0];
-    g.RowSpacing      = 2;
-    g.BackgroundColor = 'w';
-    lbl = uilabel(g, 'Text', labelStr, 'FontSize', 10, ...
-        'FontColor', [0.45 0.45 0.45]);
-    lbl.Layout.Row    = 1;
-    lbl.Layout.Column = 1;
-    lbl.FontColor = label_color;
-    
-    switch type
-        case 'edit'
-            field = uieditfield(g, 'text', 'Value', default);
-        case 'drop'
-            field = uidropdown(g, 'Items', default);
-    end
-    field.Layout.Row    = 2;
-    field.Layout.Column = 1;
-end
 
 function txt = calBadgeText(name, cal)
     if isempty(cal)

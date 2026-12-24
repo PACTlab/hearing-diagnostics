@@ -234,27 +234,28 @@ for lev_idx = 1:n_levels
             play_buff = buffers.neg;
         end
 
-        %% --- Pick ear ---
+        %% --- Pick ear and set attens ---
+
+        att_ch1 = this_atten;
+        att_ch2 = this_atten;
+
         if strcmp(params.ear, 'left')
             stim_ch1 = play_buff;
             stim_ch2 = zeros(size(play_buff));
+            att_ch2 = 120; % max atten here
+
         elseif strcmp(params.ear, 'right')
             stim_ch1 = zeros(size(play_buff));
             stim_ch2 = play_buff;
-        else
+            att_ch1 = 120; 
+
+        else % both
             stim_ch1 = play_buff;
             stim_ch2 = play_buff;
         end
 
         stim_ch1 = stim_ch1(1:buffers.isi_samples(rep));
         stim_ch2 = stim_ch2(1:buffers.isi_samples(rep));
-
-        %% --- Attenuation for this level ---
-        % Set on both channels. The silent channel has zeros in the
-        % buffer, so its attenuation is immaterial, but keeping them
-        % matched avoids surprises for ear = 'both'.
-        att_ch1 = this_atten;
-        att_ch2 = this_atten;
 
         %% --- Playback settings ---
         % delayComp is set once above from config_ad_delay.

@@ -101,9 +101,7 @@ notify('Generating stimulus...');
 %  CALIBRATION — attenuation for every level, computed up front
 %% ================================================================
 % Stage 2. Operates on the unpadded waveform so an in-ear filter's group
-% delay and tail do not land in the ISI padding. Computing all levels here
-% means an unreachable level is caught before any data is collected,
-% rather than at level 7 of 9.
+% delay and tail do not land in the ISI padding.
 
 [stim_cal, cal_out] = cal_apply_stimulus(base_stim, params, cal_ctx);
 
@@ -112,7 +110,7 @@ notify('Generating stimulus...');
 %% ================================================================
 
 % TODO: MAKE EFR Buffers! 
-[buffers, buffer_info] = abr_make_buffers(stim_cal, params);
+[buffers, buffer_info] = efr_make_buffers(stim_cal, params);
 
 notify(sprintf('Calibration: %s (%s). Attenuation %g to %g dB.', ...
     cal_out.cal_type, cal_out.level_units, ...
@@ -169,8 +167,8 @@ for lev_idx = 1:n_levels
     end
 
     if has_callbacks && isfield(callbacks, 'update_title')
-        callbacks.update_title(sprintf('Running average — %d Hz, %d dB SPL', ...
-            params.frequency_hz, this_level));
+        callbacks.update_title(sprintf('Running average — %d dB SPL', ...
+            this_level));
     end
     %% --- Initialize accumulators ---
     running_sum_combined = zeros(1, epoch_samples);
@@ -202,32 +200,35 @@ for lev_idx = 1:n_levels
         reps_run = rep;
 
         %% --- Pick polarity ---
+        % will always go back and forth, but if anything other than
+        % alternating polarity is chosen, then pos and neg are the same
+        % stimulus. 
         if mod(rep, 2) == 1
-            play_buff = stim_out.pos;
+            play_buff = buffers.pos;
         else
-            play_buff = stim_out.neg;
+            play_buff = buffers.neg;
         end
 
-        %% --- Pick Ear --- 
+        %% --- Pick Ear and Set Attens --- 
+
+        att_ch1 = this_atten;
+        att_ch2 = this_atten;
+
         if strcmp(params_this_level.ear, 'left')
             stim_ch1 = play_buff;
             stim_ch2 = zeros(size(play_buff));
+            att_ch2 = 120; % max atten here
         elseif strcmp(params_this_level.ear, 'right')
             stim_ch1 = zeros(size(play_buff));
             stim_ch2 = play_buff;
-        else
+            att_ch1 = 120; 
+        else % both
             stim_ch1 = play_buff;
             stim_ch2 = play_buff;
         end
 
-        stim_ch1 = stim_ch1(1:stim_out.isi_samples(rep)); 
-        stim_ch2 = stim_ch2(1:stim_out.isi_samples(rep)); 
-
-        %% --- Set attns ---
-        % same on both channels, but other channel will be zeros so
-        % shouldn't matter. 
-        att_ch1 = this_atten;
-        att_ch2 = this_atten;
+        stim_ch1 = stim_ch1(1:buffers.isi_samples(rep)); 
+        stim_ch2 = stim_ch2(1:buffers.isi_samples(rep)); 
 
         %% --- Set other info for tdt play and record
         Nreps = 1; 
@@ -238,7 +239,7 @@ for lev_idx = 1:n_levels
             % Display the stimulus so you can verify waveform shape,
             % polarity, and level before connecting hardware.
             % Resample stimulus to epoch length if needed.
-            stim_portion = play_buff(1:stim_out.n_stim);
+            stim_portion = play_buff(1:buffers.n_stim);
 
             if length(stim_portion) >= epoch_samples
                 epoch_raw = stim_portion(1:epoch_samples) * 0.1e-6;
@@ -251,7 +252,7 @@ for lev_idx = 1:n_levels
             pause(0.001);
             rep_elapsed_s(rep) = NaN;   % no meaningful timing in stub mode
 
-        else
+        else % Actually play w/ TDT
             t_rep = tic;
             epoch_raw = tdt_play_record(tdt, stim_ch1, stim_ch2, ...
                 att_ch1, att_ch2, Nreps, throwAway, delayComp);
@@ -289,8 +290,8 @@ for lev_idx = 1:n_levels
             end
         end
 
-        %% --- Update display every 10 reps ---
-        if mod(rep, 10) == 0 && rep_accepted > 0 && has_callbacks
+        %% --- Update display every 2 reps ---
+        if mod(rep, 2) == 0 && rep_accepted > 0 && has_callbacks
             avg_combined = running_sum_combined / rep_accepted;
 
             avg_pos = zeros(1, epoch_samples);
